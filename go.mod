@@ -5,11 +5,11 @@ go 1.25.1
 require (
 	gioui.org v0.10.2
 	github.com/reactivego/rx v0.3.0
-	github.com/vibrantgio/components v1.7.2-0.20261125150829-ed5a5155227f
+	github.com/vibrantgio/components v1.7.2-0.20261205163050-1962503f5416
 	github.com/vibrantgio/effects v0.5.2-0.20261124175118-ab522e35148b
 	github.com/vibrantgio/mvu v1.1.6
 	github.com/vibrantgio/mvu/desktop v1.1.5
-	github.com/vibrantgio/theme v1.6.2-0.20261124175021-22d12bc36c78
+	github.com/vibrantgio/theme v1.6.2-0.20261205155504-67987086da14
 	golang.org/x/image v0.44.0
 )
 
