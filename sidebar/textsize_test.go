@@ -35,13 +35,13 @@ func TestRowsAtThePlatformsTextSizeAreTheMeasuredConstants(t *testing.T) {
 // TestRowsGiveTheSmallSettingAt11Points holds the rule to the platform's
 // Small setting: at 11 pt text the row is 24 dp and the title's column moves
 // 4 dp toward the symbol, as finder-sidebar-small-{light,dark}.png measures.
-// The ends of the range follow the same rates.
+// The row stops at the Small row below 11 pt; the other sizes follow the same rates.
 func TestRowsGiveTheSmallSettingAt11Points(t *testing.T) {
 	cases := []struct {
 		size                 tokens.TextSize
 		row, box, title, txt float32
 	}{
-		{tokens.TextSizeSmallest, 20, 18, 42, 10},
+		{tokens.TextSizeSmallest, 24, 18, 42, 10},
 		{-2, 24, 20, 44, 11},
 		{0, 32, 24, 48, 13},
 		{tokens.TextSizeLargest, 44, 30, 54, 16},

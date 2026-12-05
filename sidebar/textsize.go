@@ -86,8 +86,17 @@ func (r Rows) scaled(d unit.Dp) unit.Dp {
 	return d * unit.Dp(r.size.Ratio())
 }
 
-// Height returns the row's height: [RowHeight] at the platform's text size.
-func (r Rows) Height() unit.Dp { return RowHeight + RowPerPoint*r.points() }
+// smallestRow is the row's lowest height: the platform's row at the Small
+// icon size, 24 dp, MEASURED in finder-sidebar-small-{light,dark}.png. The
+// rule stops there. Only the row's height stops: the text, the symbol's box
+// and the title's column keep the rule's values.
+const smallestRow unit.Dp = 24
+
+// Height returns the row's height: [RowHeight] at the platform's text size,
+// and never under the platform's Small row.
+func (r Rows) Height() unit.Dp {
+	return max(RowHeight+RowPerPoint*r.points(), smallestRow)
+}
 
 // SymbolBox returns the side of the symbol's square: [SymbolBox] at the
 // platform's text size.
