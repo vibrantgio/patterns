@@ -214,6 +214,14 @@ type Props struct {
 	// meant to read. Set it to draw the accent pill in a still; leave it
 	// alone in the live pipeline, where the keyboard itself decides.
 	Focused bool
+
+	// Rows is the text size the rows, their text and symbols, and the
+	// section headings follow ([Rows]). A nil Rows is the platform's text
+	// size. The application keeps the value and calls [Rows.SetTextSize]
+	// before each layout; the sidebar reads it at each layout, so a change
+	// of text size takes effect from one frame to the next and keeps the
+	// selected row in view. The collapse toggle keeps the platform's size.
+	Rows *Rows
 }
 
 // Width constants. Widths do not follow density (the column contract is
@@ -426,7 +434,7 @@ func Sidebar(th rx.Observable[theme.Theme], props Props) rx.Observable[layout.Wi
 			}
 			return func(gtx layout.Context) layout.Dimensions {
 				processInput(gtx, props, st)
-				return drawSidebar(gtx, shaper, props, st, st.list, col, tok.color, tok.spacing, tok.title, tok.section, tok.density)
+				return drawSidebar(gtx, shaper, props, st, st.list, &st.place, col, tok.color, tok.spacing, tok.title, tok.section, tok.density)
 			}
 		})
 	})
@@ -446,6 +454,14 @@ type liveState struct {
 	// so Enter and Space fire on release after a press, as they do
 	// everywhere else in the org.
 	pressedKey key.Name
+	place      place
+}
+
+// place is what the sidebar keeps between layouts to keep the reader's
+// place when its rows' heights change: the row's and the section block's
+// heights in pixels at the previous layout.
+type place struct {
+	row, head int
 }
 
 // Render produces a layout.Widget for a sidebar with pre-resolved
@@ -481,8 +497,9 @@ func Render(
 	// rather than Reveal: a prop declares which row is current, it does not
 	// ask the viewport to move.
 	state.Select(activeIndex(props.Items))
+	var pl place
 	return func(gtx layout.Context) layout.Dimensions {
-		return drawSidebar(gtx, shaper, props, nil, state, collapsed, colors, sp, title, section, d)
+		return drawSidebar(gtx, shaper, props, nil, state, &pl, collapsed, colors, sp, title, section, d)
 	}
 }
 
@@ -573,6 +590,7 @@ func drawSidebar(
 	props Props,
 	st *liveState,
 	state *list.State,
+	pl *place,
 	collapsed bool,
 	colors tokens.PlatformColors,
 	sp tokens.SpacingScale,
@@ -580,6 +598,11 @@ func drawSidebar(
 	section tokens.TextStyle,
 	d tokens.Density,
 ) layout.Dimensions {
+	var rows Rows
+	if props.Rows != nil {
+		rows = *props.Rows
+	}
+	style, section = rows.Style(style), rows.Style(section)
 	widthDp := float32(ExpandedWidth)
 	if collapsed {
 		widthDp = collapsedDp
@@ -607,12 +630,21 @@ func drawSidebar(
 	// Items below the toggle, in a components/list scroll region filling the
 	// rest of the column — no scrollbar, like table's body: wheel/touch
 	// scrolling plus the list's own keyboard traversal. Each row is a
-	// full-width row at the sidebar's own pitch, [RowHeight].
+	// full-width row at the sidebar's own pitch, [Rows.Height].
 	listH := h - toggleH
 	if listH <= 0 {
 		return layout.Dimensions{Size: size}
 	}
-	itemH := gtx.Dp(RowHeight)
+	itemH := gtx.Dp(rows.Height())
+	headH := 0
+	if !collapsed {
+		headH = gtx.Dp(rows.SectionHeight())
+	}
+	if (pl.row > 0 && pl.row != itemH) || (pl.head > 0 && pl.head != headH) {
+		before, after := *pl, place{row: itemH, head: headH}
+		KeepPlace(state, len(props.Items), before.heightOf(props.Items), after.heightOf(props.Items))
+	}
+	*pl = place{row: itemH, head: headH}
 	stk := op.Offset(image.Pt(0, toggleH)).Push(gtx.Ops)
 	lGtx := attachment.AvailableRoomAt(gtx, image.Pt(0, toggleH))
 	lGtx.Constraints = layout.Exact(image.Pt(w, listH))
@@ -626,7 +658,7 @@ func drawSidebar(
 	// and it draws the grey pill unless Props.Focused says otherwise.
 	unemphasized := !(props.Focused || gtx.Focused(state.Focus()))
 	list.LayoutSelectable(lGtx, state, idx, func(rGtx layout.Context, i int, selected bool) layout.Dimensions {
-		return drawItem(rGtx, shaper, props.Items[i], clickFor(st, i), selected, unemphasized, image.Pt(w, itemH), collapsed, colors, sp, style, section)
+		return drawItem(rGtx, shaper, rows, props.Items[i], clickFor(st, i), selected, unemphasized, image.Pt(w, itemH), collapsed, colors, sp, style, section)
 	})
 	stk.Pop()
 
@@ -767,6 +799,7 @@ func drawToggle(gtx layout.Context, tt *toggleTag, size image.Point, colors toke
 func drawItem(
 	gtx layout.Context,
 	shaper *text.Shaper,
+	rows Rows,
 	item Item,
 	click *gesture.Click,
 	selected bool,
@@ -784,14 +817,14 @@ func drawItem(
 	// the keyboard, which moves over items, never reaches one.
 	head := 0
 	if item.Section != "" && !collapsed {
-		head = gtx.Dp(SectionHeight)
+		head = gtx.Dp(rows.SectionHeight())
 	}
 	cell := image.Pt(size.X, size.Y+head)
 	gtx.Constraints = layout.Exact(cell)
 	if head > 0 {
 		hGtx := gtx
 		hGtx.Constraints = layout.Exact(image.Pt(size.X, head))
-		PaintSection(hGtx, shaper, item.Section, section, image.Pt(size.X, head),
+		paintSection(hGtx, shaper, item.Section, section, image.Pt(size.X, head), gtx.Dp(rows.SectionBaseline()),
 			vgcolor.Flatten(SectionForeground(colors), colors.SidebarMaterial))
 	}
 	defer op.Offset(image.Pt(0, head)).Push(gtx.Ops).Pop()
@@ -816,7 +849,7 @@ func drawItem(
 		}
 		gtx = typeset.WithFill(gtx, rowFill)
 
-		drawSymbol(gtx, item.Icon, size, collapsed, symbolFG)
+		drawSymbol(gtx, rows, item.Icon, size, collapsed, symbolFG)
 
 		if collapsed {
 			return layout.Dimensions{Size: size}
@@ -829,7 +862,7 @@ func drawItem(
 		if item.Count != "" {
 			countW = PaintCount(gtx, shaper, item.Count, style, size, countFG)
 		}
-		lead := gtx.Dp(TitleInset)
+		lead := gtx.Dp(rows.TitleInset())
 		gap := gtx.Dp(unit.Dp(sp.S2))
 		room := size.X - lead - gtx.Dp(CountInset) - countW
 		if countW > 0 {
@@ -905,6 +938,12 @@ func CountForeground(colors tokens.PlatformColors, selected, unemphasized bool) 
 // It is exported so an application drawing its own chrome rail heads its
 // sections the way the platform heads them.
 func PaintSection(gtx layout.Context, shaper *text.Shaper, heading string, style tokens.TextStyle, size image.Point, fg color.NRGBA) layout.Dimensions {
+	return paintSection(gtx, shaper, heading, style, size, gtx.Dp(SectionBaseline), fg)
+}
+
+// paintSection draws the heading in style with its baseline base pixels down
+// a block of the given size.
+func paintSection(gtx layout.Context, shaper *text.Shaper, heading string, style tokens.TextStyle, size image.Point, base int, fg color.NRGBA) layout.Dimensions {
 	if heading == "" || size.X <= 0 || size.Y <= 0 {
 		return layout.Dimensions{Size: size}
 	}
@@ -922,7 +961,7 @@ func PaintSection(gtx layout.Context, shaper *text.Shaper, heading string, style
 	// The block's own top to the heading's baseline is what was measured, and
 	// a line box is placed by its top, so the baseline the shaper reports is
 	// what carries the one to the other.
-	top := gtx.Dp(SectionBaseline) - (dims.Size.Y - dims.Baseline)
+	top := base - (dims.Size.Y - dims.Baseline)
 	stk := op.Offset(image.Pt(lead, top)).Push(gtx.Ops)
 	call.Add(gtx.Ops)
 	stk.Pop()
@@ -956,7 +995,12 @@ func DisclosureForeground(colors tokens.PlatformColors) color.NRGBA {
 // again. A section that does not collapse takes no control and calls this not
 // at all.
 func PaintDisclosure(gtx layout.Context, open bool, size image.Point, fg color.NRGBA) layout.Dimensions {
-	box := gtx.Dp(DisclosureBox)
+	return paintDisclosure(gtx, open, size, gtx.Dp(DisclosureBox), (gtx.Dp(SectionCapTop)+gtx.Dp(SectionBaseline))/2, fg)
+}
+
+// paintDisclosure draws the control in a square of box pixels centred line
+// pixels down a block of the given size.
+func paintDisclosure(gtx layout.Context, open bool, size image.Point, box, line int, fg color.NRGBA) layout.Dimensions {
 	if box > size.X {
 		box = size.X
 	}
@@ -975,7 +1019,7 @@ func PaintDisclosure(gtx layout.Context, open bool, size image.Point, fg color.N
 	if x < 0 {
 		x = 0
 	}
-	y := (gtx.Dp(SectionCapTop)+gtx.Dp(SectionBaseline))/2 - box/2
+	y := line - box/2
 	if y < 0 || y+box > size.Y {
 		y = (size.Y - box) / 2
 	}
@@ -1003,33 +1047,29 @@ func PaintDisclosure(gtx layout.Context, open bool, size image.Point, fg color.N
 // size inside it: the set's axis-aligned keyline is 18 of 24, which draws 18
 // across against the 20 the platform's own folder measures.
 func PaintSymbol(gtx layout.Context, mark icons.Painter, size image.Point, fg color.NRGBA) layout.Dimensions {
-	paintSymbolAt(gtx, mark, size, gtx.Dp(SymbolInset), fg)
-	return layout.Dimensions{Size: image.Pt(gtx.Dp(TitleInset), size.Y)}
+	return Rows{}.PaintSymbol(gtx, mark, size, fg)
 }
 
 // drawSymbol paints a row's symbol in the square the platform draws it in.
 // A collapsed rail has no title to line the symbol up with, so there the
 // square is centred in the rail instead of standing in its measured column.
-func drawSymbol(gtx layout.Context, mark icons.Painter, size image.Point, collapsed bool, fg color.NRGBA) {
+func drawSymbol(gtx layout.Context, rows Rows, mark icons.Painter, size image.Point, collapsed bool, fg color.NRGBA) {
 	if !collapsed {
-		PaintSymbol(gtx, mark, size, fg)
+		rows.PaintSymbol(gtx, mark, size, fg)
 		return
 	}
-	box := gtx.Dp(SymbolBox)
-	if box > size.X {
-		box = size.X
-	}
-	paintSymbolAt(gtx, mark, size, (size.X-box)/2, fg)
+	box := min(gtx.Dp(rows.SymbolBox()), size.X)
+	paintSymbolAt(gtx, mark, size, (size.X-box)/2, box, fg)
 }
 
-// paintSymbolAt draws the mark in a [SymbolBox] square whose leading edge is
-// x, centred on the block's height. A square wider than the block it stands
-// in is drawn at the block's width, and a negative column is drawn at zero.
-func paintSymbolAt(gtx layout.Context, mark icons.Painter, size image.Point, x int, fg color.NRGBA) {
+// paintSymbolAt draws the mark in a square of box pixels whose leading edge
+// is x, centred on the block's height. A square wider than the block it
+// stands in is drawn at the block's width, and a negative column is drawn at
+// zero.
+func paintSymbolAt(gtx layout.Context, mark icons.Painter, size image.Point, x, box int, fg color.NRGBA) {
 	if mark == nil {
 		return
 	}
-	box := gtx.Dp(SymbolBox)
 	if box > size.X {
 		box = size.X
 	}
