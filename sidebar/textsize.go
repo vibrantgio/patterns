@@ -65,8 +65,8 @@ const (
 func RowsAt(size tokens.TextSize) Rows { return Rows{size: size.Clamp()} }
 
 // SetTextSize gives r the text size size. Zero is the platform's text size.
-// It is cheap: an application calls it before each layout with the value
-// that textsize.State.Frame returns, and the next layout of the sidebar
+// It is cheap: an application calls it before each layout with the text
+// size of the frame's textsize.Value, and the next layout of the sidebar
 // draws at it.
 func (r *Rows) SetTextSize(size tokens.TextSize) { r.size = size.Clamp() }
 
