@@ -9,14 +9,15 @@
 // on each boundary, and the one [ToggleSidebar] button that stands bare on
 // the pane while it is there and bordered in the toolbar once it is away.
 // It reports a [PaneLayout] — the arrangement in window coordinates — and
-// keeps the widths and the shown state through an [ArrangementMemory].
+// sends a changed arrangement to the application's update, where an
+// [ArrangementMemory] keeps the widths and the shown state.
 //
 // [ThreeColumn] is the arrangement beside it, for a window whose document is
 // chosen from a list: the same pane, then a list column of absolute width on
 // a splitter of its own with its rows and its footer, then the content
 // column absorbing the rest, with one toolbar across the two of them and one
-// share per column. It reports a [ThreeColumnLayout] and keeps its two
-// widths through the same memory.
+// share per column. It reports a [ThreeColumnLayout] and sends its two
+// widths in the same way.
 //
 // [Shell] builds the third composition the package ships, the stacked page:
 // a pinned full-width navbar over a shell-owned vertical scroll of page

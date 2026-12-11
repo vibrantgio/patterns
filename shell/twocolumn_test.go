@@ -467,17 +467,13 @@ func TestArrangementMemoryKeepsWidthsAndTheShownState(t *testing.T) {
 		t.Errorf("a window with nothing kept opens on %+v, want the defaults %+v", got, def)
 	}
 
-	// The opening arrangement is not news, and neither is one equal to it.
-	m.Record(def)
-	m.Record(def)
-	m.Stop()
+	keep(t, m, def, def)
 	if _, err := os.Stat(path); err == nil {
 		t.Error("the arrangement a window opened with was written back; want nothing written until something moves")
 	}
 
 	moved := shell.Arrangement{PaneWidth: 300, InspectorWidth: 320, PaneShown: false}
-	m.Record(moved)
-	m.Stop()
+	keep(t, shell.OpenArrangement(path, time.Millisecond, def, limits), def, moved)
 
 	back := shell.OpenArrangement(path, time.Millisecond, def, limits)
 	if got := back.Arrangement(); got != moved {

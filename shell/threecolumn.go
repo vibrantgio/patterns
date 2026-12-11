@@ -326,9 +326,9 @@ type ThreeColumn struct {
 	// does. A live window leaves it nil and measures.
 	WindowButtonsEnd func() unit.Dp
 
-	// Memory keeps the pane's width, the list column's width and the
-	// pane's shown state across launches. A nil memory is a working one.
-	Memory *ArrangementMemory
+	// Sent is the arrangement that the window's frames last sent to the
+	// application's update, as [TwoColumn.Sent] is.
+	Sent *SentArrangement
 
 	// Report hands the arrangement back once it is laid out.
 	Report func(ThreeColumnLayout)
@@ -584,8 +584,9 @@ func (f ThreeColumn) Layout(gtx layout.Context, c tokens.PlatformColors) (layout
 		st.Pop()
 	}
 
-	// What this frame arranged, offered to the memory that keeps it.
-	f.Memory.Record(Arrangement{
+	// Last, so that a boundary that a hand moved earlier in this frame is
+	// sent where it ended up.
+	f.Sent.send(gtx, Arrangement{
 		PaneWidth: f.PaneWidth,
 		ListWidth: f.ListWidth,
 		PaneShown: !f.PaneHidden,

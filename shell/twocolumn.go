@@ -224,11 +224,11 @@ type TwoColumn struct {
 	// and measures.
 	WindowButtonsEnd func() unit.Dp
 
-	// Memory keeps the pane's width, the inspector's width and the pane's
-	// shown state across launches. A nil memory is a working one: the
-	// arrangement is laid out and nothing is kept, which is what a frame
-	// laid out for measurement wants.
-	Memory *ArrangementMemory
+	// Sent is the arrangement that the window's frames last sent to the
+	// application's update, which gives it to [ArrangementMemory.Update].
+	// A nil Sent sends nothing: a stored render must not write over the
+	// file of a real window.
+	Sent *SentArrangement
 
 	// Report hands the arrangement back once it is laid out.
 	Report func(PaneLayout)
@@ -444,12 +444,9 @@ func (f TwoColumn) Layout(gtx layout.Context, c tokens.PlatformColors) (layout.D
 		st.Pop()
 	}
 
-	// What this frame arranged, offered to the memory that keeps it — last,
-	// so a boundary the hand moved earlier in this same frame is reported
-	// at where it ended up. Every frame reports and the memory drops what
-	// says nothing new, since a boundary can move in any frame and no frame
-	// says whether one did.
-	f.Memory.Record(Arrangement{
+	// Last, so that a boundary that a hand moved earlier in this frame is
+	// sent where it ended up.
+	f.Sent.send(gtx, Arrangement{
 		PaneWidth:      f.PaneWidth,
 		InspectorWidth: f.InspectorWidth,
 		PaneShown:      !f.PaneHidden,

@@ -29,7 +29,7 @@
 // sort/filter by wiring components/keyed.Defer into a Column's Cell closure: the
 // consumer captures a *keyed.Deferred[K, *WidgetState] in the rx.Defer scope
 // holding the Items observable, and returns the same state pointer for the
-// same row key on every emission. The table itself stores no per-row state
+// same row key on every frame. The table itself stores no per-row state
 // — every Column.Cell call is fresh.
 package table
 

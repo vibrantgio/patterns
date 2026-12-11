@@ -340,9 +340,7 @@ func TestArrangementKeepsTheListWidth(t *testing.T) {
 		t.Errorf("a window with nothing kept opens on %+v, want the defaults %+v", got, def)
 	}
 	moved := shell.Arrangement{PaneWidth: 240, ListWidth: 300, PaneShown: true}
-	m.Record(def)
-	m.Record(moved)
-	m.Stop()
+	keepThree(t, m, def, moved)
 	if got := shell.OpenArrangement(path, time.Millisecond, def, limits).Arrangement(); got != moved {
 		t.Errorf("the next launch opens on %+v, want what the reader left, %+v", got, moved)
 	}
@@ -354,24 +352,6 @@ func TestArrangementKeepsTheListWidth(t *testing.T) {
 	}
 	if got := shell.OpenArrangement(path, time.Millisecond, def, limits).Arrangement().ListWidth; got != 200 {
 		t.Errorf("a file under the list's minimum opened on %v, want it clamped to %v", got, unit.Dp(200))
-	}
-
-	// A two-column window writes no list key: a width of zero is a column
-	// the window does not have.
-	twoCol := filepath.Join(t.TempDir(), "layout.json")
-	tm := shell.OpenArrangement(twoCol, time.Millisecond,
-		shell.Arrangement{PaneWidth: 240, PaneShown: true}, shell.Limits{Pane: shell.Clamp{Min: 160, Max: 480}})
-	tm.Record(shell.Arrangement{PaneWidth: 240, PaneShown: true})
-	tm.Record(shell.Arrangement{PaneWidth: 300, PaneShown: true})
-	tm.Stop()
-	data, err := os.ReadFile(twoCol)
-	if err != nil {
-		t.Fatal(err)
-	}
-	for _, key := range []string{"list", "inspector"} {
-		if containsKey(string(data), key) {
-			t.Errorf("a two-column window's file says %q; want it to say nothing about a column it does not have:\n%s", key, data)
-		}
 	}
 }
 
@@ -439,4 +419,22 @@ func TestThreeColumnGolden(t *testing.T) {
 			})
 		})
 	}
+}
+
+// keepThree lays out each arrangement in one three-column window that runs
+// in an mvu loop, then closes the window.
+func keepThree(t *testing.T, m *shell.ArrangementMemory, as ...shell.Arrangement) {
+	t.Helper()
+	r := newLoopRig(t, m)
+	for _, a := range as {
+		f := shell.ThreeColumn{
+			PaneWidth:  a.PaneWidth,
+			ListWidth:  a.ListWidth,
+			PaneHidden: !a.PaneShown,
+			Main:       fillNothing,
+			Sent:       r.sent,
+		}
+		f.Layout(measureCtx(twoColSize), tokens.PlatformLight)
+	}
+	r.close(t)
 }

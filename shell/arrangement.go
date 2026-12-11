@@ -6,10 +6,14 @@ import (
 	"math"
 	"os"
 	"path/filepath"
-	"sync"
 	"time"
 
+	"gioui.org/layout"
 	"gioui.org/unit"
+
+	"github.com/reactivego/rx"
+
+	"github.com/vibrantgio/mvu"
 )
 
 // arrangementFile is the name the arrangement is kept under, inside the
@@ -98,46 +102,53 @@ func (a Arrangement) plausible() bool {
 	return true
 }
 
-// ArrangementMemory holds a window's arrangement between the frames that
-// report it and the file it eventually lands in. A width is written after
-// it stands still rather than once per frame, so one drag of a boundary
-// produces one write.
+// ArrangementMemory keeps a window's arrangement in its file across
+// launches. The application's update gives each [ArrangementMessage] to
+// [ArrangementMemory.Update], and only Update writes the file:
 //
-// Every method takes a nil receiver, because a frame laid out for
-// measurement rather than for a reader has no memory behind it — the stored
-// renders above all, which arrange a window nobody is sitting at and must
-// not write over what a real one kept.
+//	widths, err := shell.RememberArrangement(appName, def, limits)
+//	models, runner := mvu.Loop(rx.Merge(widths.Messages(w.Messages()), menu.Messages()), init, update)
+//	err = win.Render(layers).Wait()
+//	if !widths.Wait() { ... }
+//
+//	// In the update function:
+//	case shell.ArrangementMessage:
+//		return m, widths.Update(msg)
+//
+//	// In the window's layout:
+//	shell.TwoColumn{Sent: frame.sent, ...}
+//
+// Each method takes a nil receiver and then keeps nothing. A stored render
+// lays out a window that no person uses, and it must not write over the
+// file of a real window.
 type ArrangementMemory struct {
-	// saved is what the window opens with: what was kept, where something
-	// was kept that can be laid out, and the defaults otherwise. It is read
-	// once at construction and never changes.
-	saved  Arrangement
-	limits Limits
+	saved Arrangement
 
 	path  string
 	delay time.Duration
-	// write is the one seam this type has. It is a field so a test can
-	// count the writes a burst produces without going near a file system.
+	// write is a field so that a test can see each write and the
+	// goroutine that makes it.
 	write func(Arrangement) error
 
-	mu sync.Mutex
-	// current is the last arrangement handed in, the opening one included;
-	// pending says whether it still has to be written. have separates the
-	// opening arrangement — which is either what the file holds or the
-	// defaults, and neither is news — from every later change.
-	current Arrangement
-	have    bool
-	pending bool
-	timer   *time.Timer
+	// Only Update reads and writes these fields, so they need no lock.
+	current   Arrangement
+	unwritten bool
+	// armed says that a delay runs, and changedSince that a change came
+	// after it started. One delay at a time runs, because each message of
+	// a delay makes the loop give a new model and the window draw again.
+	armed        bool
+	changedSince bool
+	ended        bool
+	done         chan struct{}
 }
 
-// RememberArrangement opens the arrangement kept for appName, which is the
-// key the window gives the shell. def is what a window with nothing kept
-// opens on, and limits bound what a kept file may say.
+// RememberArrangement opens the arrangement kept for appName. def is the
+// arrangement of a window with no kept file, and limits bound the widths
+// that a kept file gives. The application calls it before its loop starts.
 //
-// An error means the OS could not say where its config directory is, and
-// the nil memory it comes with is a working one: the window opens on the
-// defaults and keeps nothing.
+// An error means that the OS cannot name its config directory. The nil
+// memory that comes with the error opens the window on def and keeps
+// nothing.
 func RememberArrangement(appName string, def Arrangement, limits Limits) (*ArrangementMemory, error) {
 	if appName == "" {
 		return nil, errors.New("shell: remembering an arrangement needs an application name")
@@ -149,21 +160,19 @@ func RememberArrangement(appName string, def Arrangement, limits Limits) (*Arran
 	return OpenArrangement(filepath.Join(dir, appName, arrangementFile), arrangementDelay, def, limits), nil
 }
 
-// OpenArrangement is [RememberArrangement] over a stated path and delay: it
-// reads path and returns the memory a window arranges itself from and
-// writes back through.
+// OpenArrangement is [RememberArrangement] with a stated path and delay.
 func OpenArrangement(path string, delay time.Duration, def Arrangement, limits Limits) *ArrangementMemory {
 	saved := limits.clamped(def)
 	if kept, ok := loadArrangement(path); ok {
 		saved = limits.clamped(kept)
 	}
-	m := &ArrangementMemory{saved: saved, limits: limits, path: path, delay: delay}
+	m := &ArrangementMemory{saved: saved, path: path, delay: delay, done: make(chan struct{})}
 	m.write = func(a Arrangement) error { return saveArrangement(m.path, a) }
 	return m
 }
 
-// Arrangement is what the window opens with, the defaults where there is no
-// memory at all.
+// Arrangement is the arrangement that the window opens with. It does not
+// change after [OpenArrangement], so any goroutine can read it.
 func (m *ArrangementMemory) Arrangement() Arrangement {
 	if m == nil {
 		return Arrangement{}
@@ -171,67 +180,150 @@ func (m *ArrangementMemory) Arrangement() Arrangement {
 	return m.saved
 }
 
-// Record takes in one laid-out arrangement. The first writes nothing: it is
-// what the window opened with. An arrangement equal to the last one is
-// likewise nothing to write, which is what most frames hand in, since a
-// frame is laid out whether or not a boundary moved in it.
+// ArrangementMessage is a message of the arrangement memory. A window's
+// frame sends one when its arrangement changes, the delay sends one, and
+// [ArrangementMemory.Messages] sends one after the window closes. The
+// application's update gives each one to [ArrangementMemory.Update].
+type ArrangementMessage struct {
+	kind arrangementKind
+	a    Arrangement
+}
+
+type arrangementKind int
+
+const (
+	_ arrangementKind = iota
+	arrangementChanged
+	arrangementSettled
+	windowClosed
+)
+
+// Update handles msg. A changed arrangement starts the delay. When the
+// delay ends after a newer change, Update starts the delay again, so one
+// drag of a splitter gives one write. When the delay ends with no newer
+// change, Update writes the file. When the window closes, Update writes an
+// arrangement that it has not written yet, because the person expects to
+// find the last change at the next launch. A failed write is dropped: the
+// next change writes the file again.
 //
-// Anything else restarts the delay, so a drag collapses into the one write
-// that follows it.
-func (m *ArrangementMemory) Record(a Arrangement) {
+// The application calls Update from its update function and returns the
+// command.
+func (m *ArrangementMemory) Update(msg ArrangementMessage) mvu.Command {
 	if m == nil {
-		return
+		return mvu.DoNothing()
 	}
-	m.mu.Lock()
-	defer m.mu.Unlock()
-	if !m.have {
-		m.current, m.have = a, true
-		return
+	switch msg.kind {
+	case arrangementChanged:
+		m.current, m.unwritten = msg.a, true
+		if m.armed {
+			m.changedSince = true
+			break
+		}
+		return m.arm()
+	case arrangementSettled:
+		m.armed = false
+		if m.changedSince {
+			return m.arm()
+		}
+		m.flush()
+	case windowClosed:
+		m.flush()
+		if !m.ended {
+			m.ended = true
+			close(m.done)
+		}
 	}
-	if a == m.current {
-		return
-	}
-	m.current = a
-	m.pending = true
-	if m.timer == nil {
-		m.timer = time.AfterFunc(m.delay, m.flush)
-		return
-	}
-	m.timer.Reset(m.delay)
+	return mvu.DoNothing()
 }
 
-// flush writes what is pending, if anything. It runs on the timer's own
-// goroutine and, through [ArrangementMemory.Stop], on the render goroutine
-// as the window closes; a failed write is dropped rather than retried,
-// because an arrangement nobody could store is not worth a second window's
-// worth of attention.
+func (m *ArrangementMemory) arm() mvu.Command {
+	m.armed, m.changedSince = true, false
+	// rx.Timer, not time.Sleep: the runner can stop a timer at the end of
+	// the loop.
+	return mvu.Command{Observable: rx.Map(rx.Timer[int](m.delay), func(int) mvu.Message {
+		return ArrangementMessage{kind: arrangementSettled}
+	})}
+}
+
 func (m *ArrangementMemory) flush() {
-	if m == nil {
+	if !m.unwritten {
 		return
 	}
-	m.mu.Lock()
-	pending, a := m.pending, m.current
-	m.pending = false
-	m.mu.Unlock()
-	if !pending {
-		return
-	}
-	_ = m.write(a)
+	m.unwritten = false
+	_ = m.write(m.current)
 }
 
-// Stop writes whatever is pending and stops the timer. The window is going
-// away, and a boundary the reader moved inside the delay is exactly the
-// change they most expect to find again.
-func (m *ArrangementMemory) Stop() {
+// Messages returns window, the stream of the window's messages, with one
+// more message after the window's last one. When the update gives that
+// message to [ArrangementMemory.Update], Update writes the arrangement
+// that the window had at its close. The application merges the result into
+// its loop in place of window. A window's stream completes when the window
+// closes.
+func (m *ArrangementMemory) Messages(window rx.Observable[mvu.Message]) rx.Observable[mvu.Message] {
 	if m == nil {
+		return window
+	}
+	return window.EndWith(ArrangementMessage{kind: windowClosed})
+}
+
+// closeWait bounds [ArrangementMemory.Wait]: an application whose update
+// does not give the message to Update must still end.
+const closeWait = 2 * time.Second
+
+// Wait returns true after Update handles the message that
+// [ArrangementMemory.Messages] adds after the window closes. It returns
+// false after closeWait when Update has not handled it: the application
+// does not merge Messages or has no case for [ArrangementMessage]. The
+// application calls Wait after the window's Render ends and before it
+// exits, because the process ends with the main goroutine and the update
+// must write the file first.
+func (m *ArrangementMemory) Wait() bool {
+	if m == nil {
+		return true
+	}
+	select {
+	case <-m.done:
+		return true
+	case <-time.After(closeWait):
+		return false
+	}
+}
+
+// SentArrangement is the arrangement that a window's frames last sent to
+// the application's update. It is a frame value: the window's goroutine
+// reads and writes it during layout. Each window holds its own, in the
+// state that its layer makes once. The first frame sends nothing, because
+// the window opened with that arrangement.
+type SentArrangement struct {
+	a    Arrangement
+	have bool
+	// post is a field so that a test can collect the messages without a
+	// window.
+	post func(layout.Context, mvu.Message)
+}
+
+// send adds a message for a to the frame when a differs from the last
+// arrangement sent. A frame sends no message when nothing changed,
+// because each message makes the loop give a new model and the window
+// draw again.
+func (s *SentArrangement) send(gtx layout.Context, a Arrangement) {
+	if s == nil {
 		return
 	}
-	m.mu.Lock()
-	if m.timer != nil {
-		m.timer.Stop()
+	if !s.have {
+		s.a, s.have = a, true
+		return
 	}
-	m.mu.Unlock()
-	m.flush()
+	if a == s.a {
+		return
+	}
+	s.a = a
+	msg := ArrangementMessage{kind: arrangementChanged, a: a}
+	if s.post != nil {
+		s.post(gtx, msg)
+		return
+	}
+	mvu.MessageOp{Message: msg}.Add(gtx.Ops)
 }
 
 // loadArrangement reads one arrangement from path. Every way of having
