@@ -26,17 +26,15 @@ import (
 	"github.com/vibrantgio/theme/tokens"
 )
 
-// Body height fits ~9 rows of 36 px, so the visible-row bound used by
-// the benchmark is well below the smallest dataset size.
+// The body fits far fewer rows than the smallest dataset, so the visible-row
+// bound stays well below it.
 const (
 	viewW = 480
 	viewH = 360
 )
 
-// defaultShaper returns the shaper every golden here draws with: the default
-// typography's faces pinned, system fonts off, so the stored images are the
-// same on every machine. A golden test pins its faces with
-// DeterministicShaper; application code takes the fallback Shaper.
+// The faces are pinned and system fonts are off, so the stored images are
+// the same on every machine.
 func defaultShaper(t *testing.T) *text.Shaper {
 	t.Helper()
 	return tokens.DefaultTypography.DeterministicShaper()
@@ -70,12 +68,8 @@ func driveFrame(w layout.Widget, ops *op.Ops, r *gioinput.Router, size image.Poi
 	r.Frame(ops)
 }
 
-// TestRowFnCalledOnlyForVisibleItems is the direct counter-based proof
-// that the table delegates body iteration to components/list and therefore
-// only invokes each Column.Cell for viewport-visible rows. With a 360 px
-// body height and 36 dp row height we expect ~9 visible rows; the safe
-// upper bound for a 10 000-row dataset is well under 50 — anything
-// approaching N would indicate the table is iterating rows itself.
+// A bound well under 50 for 10 000 rows: a count near N would mean the table
+// iterates rows itself.
 func TestRowFnCalledOnlyForVisibleItems(t *testing.T) {
 	shaper := defaultShaper(t)
 	const n = 10000
@@ -115,17 +109,9 @@ func TestRowFnCalledOnlyForVisibleItems(t *testing.T) {
 	}
 }
 
-// TestHeaderClickFiresOnSort drives a pointer Press+Release against the
-// Sortable header (column 0) and confirms OnSort fires with column index
-// 0. With PxPerDp=1 and viewW=480, the table partitions [0, 480] into
-// three columns: ID (Width=80), Name (flexed, width = 480-80-120 = 280),
-// Value (Width=120). The header row is one row of the grid, so it occupies
-// y∈[0, Density.RowHeight) — the platform's own row height, which the
-// click's y is derived from rather than written down.
-//
-// The first click lands on the Sortable ID header, the second on the
-// Sortable Name header (column 1), the third on the non-Sortable Value
-// header — which should not fire OnSort.
+// At PxPerDp 1 and viewW 480 the columns are ID 80, Name 280 and Value 120
+// wide. The click's y is derived from Density.RowHeight and not written
+// down.
 func TestHeaderClickFiresOnSort(t *testing.T) {
 	shaper := defaultShaper(t)
 	var calls []int
@@ -167,9 +153,7 @@ func TestHeaderClickFiresOnSort(t *testing.T) {
 	}
 }
 
-// TestNilItemsObservableRenders confirms a nil Items prop is rendered as
-// an empty table rather than panicking. Guards the rx.Of[[]T](nil)
-// fallback in Table.
+// It guards the rx.Of[[]T](nil) fallback in Table.
 func TestNilItemsObservableRenders(t *testing.T) {
 	shaper := defaultShaper(t)
 	cols := []table.Column[int]{{Header: "ID", Cell: cellAs(shaper)}}
@@ -184,8 +168,7 @@ func TestNilItemsObservableRenders(t *testing.T) {
 	w(gtx)
 }
 
-// densityTheme returns a theme whose density is d, with sharp corners
-// for golden determinism, mirroring components' density tests.
+// Sharp corners keep the goldens deterministic.
 func densityTheme(d tokens.Density) theme.Theme {
 	th := theme.Default()
 	th.Density = rx.Of(d)
@@ -193,27 +176,20 @@ func densityTheme(d tokens.Density) theme.Theme {
 	return th
 }
 
-// rowNames is the text the middle column draws, one entry per row index.
-// Latin text in Roboto rasterises identically on every machine; ASCII
-// only, so no symbol reaches a stored image (the sort chevron is a clip
-// path the package draws itself).
+// ASCII only, so no symbol reaches a stored image; the sort chevron is a clip
+// path the package draws itself.
 var rowNames = []string{"Tokens", "Density", "Elevation", "Motion"}
 
-// textCell renders column text through the package's own RenderTextCell, the
-// helper a caller is meant to reach for, so the goldens exercise the cell's
-// own padding and clamping.
+// The cells go through RenderTextCell, so the goldens exercise the cell's own
+// padding and clamping.
 func textCell(shaper *text.Shaper, f func(int) string) func(int) layout.Widget {
 	return func(item int) layout.Widget {
 		return table.RenderTextCell(shaper, tokens.PlatformLight, tokens.DefaultTypography.SystemFont, f(item))
 	}
 }
 
-// TestTableGolden records or diffs one golden per density through the
-// LIVE pipeline (the static Render path is frozen at tokens.Comfortable).
-// The sort chevron on the active column is a deterministic clip path; the
-// headers and the cells draw in the SystemFont role. The two
-// goldens differ only in the density snapshot: header and rows land at 36 dp
-// pitch Comfortable, 28 dp Compact.
+// The static Render path is fixed at tokens.Comfortable, so these goldens go
+// through the live pipeline.
 func TestTableGolden(t *testing.T) {
 	shaper := defaultShaper(t)
 	lightBG := color.NRGBA{R: 240, G: 240, B: 240, A: 255}
@@ -246,7 +222,6 @@ func TestTableGolden(t *testing.T) {
 	}
 }
 
-// scene renders w into a frame-sized constraint over a flat background.
 func scene(w layout.Widget, bgColor color.NRGBA) layout.Widget {
 	return func(gtx layout.Context) layout.Dimensions {
 		paint.FillShape(gtx.Ops, bgColor, clip.Rect{Max: gtx.Constraints.Max}.Op())
@@ -272,11 +247,9 @@ func equalInts(a, b []int) bool {
 	return true
 }
 
-// TestThePlaneIsTheContentsFill pins what the table's plane is: the
-// platform's content fill, which is what a list, a table and a text view all
-// stand on. The corner sampled is inside the table's rect and outside every
-// cell's text, over a sentinel no fill in this package resolves to, so a
-// plane that went unpainted would be caught as loudly as one painted wrong.
+// The corner sampled is outside every cell's text, over a sentinel no fill in
+// this package resolves to, so a plane that went unpainted is caught as
+// surely as one painted wrong.
 func TestThePlaneIsTheContentsFill(t *testing.T) {
 	shaper := defaultShaper(t)
 	sentinel := color.NRGBA{R: 255, G: 0, B: 255, A: 255}
@@ -315,11 +288,8 @@ func TestThePlaneIsTheContentsFill(t *testing.T) {
 	}
 }
 
-// TestCurrentFillsTheChosenRow pins the other half of the same window: the
-// row the consumer names as current carries the platform's selection fill,
-// and a table asked to mark nothing marks nothing. The sample sits in the
-// first body row, past the one column's text, where only a row fill can
-// reach. Row 0 is even, so it carries no alternating stripe either.
+// The sample is past the column's text, where only a row fill can reach.
+// Row 0 is even, so it has no alternating stripe either.
 func TestCurrentFillsTheChosenRow(t *testing.T) {
 	shaper := defaultShaper(t)
 	size := image.Pt(360, 200)
@@ -357,14 +327,9 @@ func TestCurrentFillsTheChosenRow(t *testing.T) {
 	}
 }
 
-// TestTheBarStandsBesideTheRows pins the table's scroll bar at the
-// platform's Always setting. When the rows overflow, the bar stands in a lane
-// at the body's trailing edge and the columns share the width short of the
-// lane. When the rows fit, the bar draws nothing and the columns share the
-// full width. The sort chevron is drawn at the active column's trailing edge,
-// so its place proves that the header's titles stay over their columns. The
-// header's hairline ends where the rows end, and the header's fill spans the
-// lane. PxPerDp is 1 here.
+// The sort chevron is drawn at the active column's trailing edge, so its
+// place proves that the header's titles stay over their columns. PxPerDp is
+// 1 here.
 func TestTheBarStandsBesideTheRows(t *testing.T) {
 	shaper := defaultShaper(t)
 	size := image.Pt(360, 360)
@@ -447,10 +412,7 @@ func TestTheBarStandsBesideTheRows(t *testing.T) {
 	})
 }
 
-// TestRenderDrawsTheBarItIsGiven pins the bar parameter of Render. With rows
-// that overflow, a nil bar fades and takes no lane. A bar at Always stands in
-// a lane at the body's trailing edge, and the track shows at the foot of the
-// lane. PxPerDp is 1 here.
+// PxPerDp is 1 here.
 func TestRenderDrawsTheBarItIsGiven(t *testing.T) {
 	shaper := defaultShaper(t)
 	size := image.Pt(360, 360)
@@ -480,7 +442,7 @@ func TestRenderDrawsTheBarItIsGiven(t *testing.T) {
 	}
 }
 
-// pixelAt reads one pixel as the opaque NRGBA every token in the set is.
+// Every token in the set is an opaque NRGBA.
 func pixelAt(img *image.RGBA, x, y int) color.NRGBA {
 	r, g, b, _ := img.At(x, y).RGBA()
 	return color.NRGBA{R: uint8(r >> 8), G: uint8(g >> 8), B: uint8(b >> 8), A: 0xff}

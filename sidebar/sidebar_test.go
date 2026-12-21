@@ -42,20 +42,16 @@ var (
 	collapsedSize = image.Pt(collapsedW, frameH)
 )
 
-// defaultShaper returns the shaper every golden here draws with: the default
-// typography's faces pinned, system fonts off, so the stored images are the
-// same on every machine. A golden test pins its faces with
-// DeterministicShaper; application code takes the fallback Shaper.
+// The faces are pinned and system fonts are off, so the stored images are
+// the same on every machine.
 func defaultShaper(t *testing.T) *text.Shaper {
 	t.Helper()
 	return tokens.DefaultTypography.DeterministicShaper()
 }
 
-// testIcon returns a 16×16 filled square in a fixed mid-Blue colour, drawn
-// at the leading corner of the box the row hands it. A deterministic shape
-// avoids GPU font rasterisation differences across platforms, and a colour of
-// its own is what lets a scan tell the symbol's columns from the text's —
-// which is why it spends the colour the row hands it on nothing.
+// A deterministic shape avoids font rasterisation differences across
+// platforms, and a colour of its own lets a scan tell the symbol's columns
+// from the text's. That is why it ignores the colour the row hands it.
 func testIcon() icons.Painter {
 	return func(gtx layout.Context, box int, _ color.NRGBA) {
 		defer op.Offset(image.Pt((box-16)/2, (box-16)/2)).Push(gtx.Ops).Pop()
@@ -64,16 +60,9 @@ func testIcon() icons.Painter {
 	}
 }
 
-// itemTitles names the navigation items in document order, twenty deep so
-// the overflow goldens read as distinct rows rather than copies and so that
-// a rail of them overruns the test frame at the platform's 20 dp row.
-// Latin text in Roboto rasterises identically on every machine via
-// DeterministicShaper; ASCII only — no symbol reaches a stored image.
-//
-// They are short because the expanded rail is 220 px wide and a row is the
-// icon, a gap and a MaxLines:1 title: a longer name is ellipsized, not
-// wrapped. The collapsed rail drops the title entirely, which is what makes
-// the collapsed goldens still meaningful.
+// Twenty titles, so the overflow goldens show distinct rows. ASCII only: no
+// symbol reaches a stored image. The titles are short because the expanded
+// rail is 220 px wide and a longer title is ellipsized, not wrapped.
 var itemTitles = []string{
 	"Overview", "Tokens", "Colour", "Type", "Density", "Motion",
 	"Elevation", "Icons", "Layout", "Forms", "Tables", "Charts",
@@ -81,8 +70,7 @@ var itemTitles = []string{
 	"Fields", "Buttons",
 }
 
-// navItems returns n items with the default icon, titled in order, and the
-// i'th marked Active when i == activeIdx (activeIdx < 0 marks none).
+// An activeIdx below zero marks no item Active.
 func navItems(n, activeIdx int) []sidebar.Item {
 	out := make([]sidebar.Item, n)
 	for i := range out {
@@ -99,10 +87,6 @@ func scene(w layout.Widget, bg color.NRGBA) layout.Widget {
 	}
 }
 
-// TestSidebarGolden records or diffs the three Measurable goldens. The icon
-// is a fixed colour square so it renders identically across themes; the titles
-// carry the typography, and light-collapsed is the assertion that the
-// collapsed rail drops them.
 func TestSidebarGolden(t *testing.T) {
 	shaper := defaultShaper(t)
 	lightBG := color.NRGBA{R: 240, G: 240, B: 240, A: 255}
@@ -129,21 +113,17 @@ func TestSidebarGolden(t *testing.T) {
 	}
 }
 
-// TestSidebarActiveSelectionIsVisible guards the visual contract that the
-// Active item adds the platform's selection pill on both light and dark
-// schemes. A pill that resolved to the chrome material and became a no-op
-// would silently break the active-item indicator.
+// A pill that resolved to the chrome material would silently break the
+// active-item indicator.
 func TestSidebarActiveSelectionIsVisible(t *testing.T) {
 	shaper := defaultShaper(t)
 	bg := color.NRGBA{R: 128, G: 128, B: 128, A: 255}
 
-	// render takes the *testing.T it is called with rather than closing over
-	// the outer one, and that parameter is the whole point of it. golden.Capture
-	// skips — via t.Skipf, which is runtime.Goexit — on any machine without a
-	// headless GPU. Handed the parent's t from inside a subtest, that Goexit
-	// unwinds the subtest's goroutine while marking the parent skipped, and the
-	// testing package reports it as "subtest may have called FailNow on a
-	// parent test" — a failure, not a skip.
+	// render takes the *testing.T it is called with: golden.Capture skips with
+	// t.Skipf, which is runtime.Goexit, on a machine without a headless GPU.
+	// Handed the parent's t from inside a subtest, that Goexit unwinds the
+	// subtest's goroutine while marking the parent skipped, and the testing
+	// package reports it as a failure, not a skip.
 	render := func(t *testing.T, activeIdx int, colors tokens.PlatformColors) *image.RGBA {
 		t.Helper()
 		props := sidebar.Props{Items: navItems(2, activeIdx), Shaper: shaper}
@@ -168,12 +148,8 @@ func TestSidebarActiveSelectionIsVisible(t *testing.T) {
 	}
 }
 
-// ---- Interaction tests ----
-
-// liveWidget subscribes to sb, drains the trampoline scheduler, and
-// returns the latest emitted layout.Widget. State referenced by the
-// layout.Widget closure remains valid for the test's lifetime because it is
-// captured by the rx.Defer scope.
+// State referenced by the layout.Widget closure stays valid for the test's
+// lifetime because the rx.Defer scope captures it.
 func liveWidget(t *testing.T, sb rx.Observable[layout.Widget]) layout.Widget {
 	t.Helper()
 	var w layout.Widget
@@ -203,19 +179,6 @@ func driveFrame(w layout.Widget, ops *op.Ops, r *gioinput.Router, size image.Poi
 	return dims
 }
 
-// TestSidebarArrowTraversalAndEnter verifies that
-//   - Arrow-Down from item 0 moves the selection to item 1,
-//   - Arrow-Up from item 1 moves it back to item 0,
-//   - Enter activates the selected item via its OnClick.
-//
-// The selection lives in the components/list scroll region and the rail has
-// one focus tag rather than one per row, so what the click at the start
-// seeds is the list's focus, not the row's.
-//
-// With PxPerDp=1 and an expanded sidebar (220 wide), the toggle
-// occupies y∈[0,48] and item i occupies y∈[48+48i, 48+48(i+1)]. A
-// pointer click at (96, 72) lands on item 0 and gives it focus —
-// the seed used to drive subsequent arrow-key traversal.
 func TestSidebarArrowTraversalAndEnter(t *testing.T) {
 	var fired [3]int
 	props := sidebar.Props{
@@ -234,11 +197,8 @@ func TestSidebarArrowTraversalAndEnter(t *testing.T) {
 	driveFrame(w, ops, r, expandedSize)
 	driveFrame(w, ops, r, expandedSize)
 
-	// Click item 0 → fires item 0 and gives it focus. The toggle is a
-	// control, the items are the sidebar's own rows, so the two take
-	// different heights: the toggle occupies y∈[0,ControlHeight) and item 0
-	// the sidebar's RowHeight under it. The point is derived rather than
-	// written down.
+	// The toggle and the items take different heights, so the point is derived
+	// and not written down.
 	hit := f32.Pt(96, float32(itemMid(0)))
 	r.Queue(
 		pointer.Event{Kind: pointer.Press, Position: hit, Source: pointer.Touch},
@@ -249,8 +209,6 @@ func TestSidebarArrowTraversalAndEnter(t *testing.T) {
 		t.Fatalf("after click on item 0, fired=%v; want [1 0 0]", fired)
 	}
 
-	// Down then Enter → item 1 fires. widget.Clickable requires
-	// matched Press + Release on key.NameReturn to register a click.
 	r.Queue(key.Event{Name: key.NameDownArrow, State: key.Press})
 	driveFrame(w, ops, r, expandedSize)
 	r.Queue(
@@ -262,7 +220,6 @@ func TestSidebarArrowTraversalAndEnter(t *testing.T) {
 		t.Fatalf("after Down+Enter, fired=%v; want [1 1 0]", fired)
 	}
 
-	// Up then Enter → item 0 fires again.
 	r.Queue(key.Event{Name: key.NameUpArrow, State: key.Press})
 	driveFrame(w, ops, r, expandedSize)
 	r.Queue(
@@ -275,16 +232,8 @@ func TestSidebarArrowTraversalAndEnter(t *testing.T) {
 	}
 }
 
-// TestSidebarKeyboardReachesAnItemNeverLaidOut verifies that keyboard
-// traversal reaches an item the scroll region has never laid out.
-//
-// Twenty items in a 256 px rail at Comfortable: the toggle takes the
-// control height and each item the platform's row height, so the last item
-// starts well past the bottom of the frame. It is not merely offscreen, it
-// has never existed: no clip area, no focus tag, nothing for Tab to find.
-// The guard below states that in the tokens rather than in numbers.
-//
-// End must select the last item anyway, and Enter must fire its OnClick.
+// Twenty items in a 256 px rail: the last item has never been laid out, so
+// it has no clip area and no focus tag for Tab to find.
 func TestSidebarKeyboardReachesAnItemNeverLaidOut(t *testing.T) {
 	const n = 20
 	toggleH, rowH := int(tokens.Comfortable.ControlHeight), int(sidebar.RowHeight)
@@ -307,7 +256,6 @@ func TestSidebarKeyboardReachesAnItemNeverLaidOut(t *testing.T) {
 	driveFrame(w, ops, r, expandedSize)
 	driveFrame(w, ops, r, expandedSize)
 
-	// Seed the rail's focus the way a user does: click item 0.
 	hit := f32.Pt(96, float32(itemMid(0)))
 	r.Queue(
 		pointer.Event{Kind: pointer.Press, Position: hit, Source: pointer.Touch},
@@ -320,7 +268,6 @@ func TestSidebarKeyboardReachesAnItemNeverLaidOut(t *testing.T) {
 
 	before := golden.Capture(t, expandedSize, w)
 
-	// End selects the last item — the one no frame has laid out.
 	r.Queue(key.Event{Name: key.NameEnd, State: key.Press})
 	driveFrame(w, ops, r, expandedSize)
 	after := golden.Capture(t, expandedSize, w)
@@ -330,7 +277,6 @@ func TestSidebarKeyboardReachesAnItemNeverLaidOut(t *testing.T) {
 		}
 	}
 
-	// Enter activates it.
 	r.Queue(
 		key.Event{Name: key.NameReturn, State: key.Press},
 		key.Event{Name: key.NameReturn, State: key.Release},
@@ -340,7 +286,6 @@ func TestSidebarKeyboardReachesAnItemNeverLaidOut(t *testing.T) {
 		t.Fatalf("after End+Enter, item %d fired %d time(s), want 1; fired=%v", n-1, fired[n-1], fired)
 	}
 
-	// Home walks the whole way back.
 	r.Queue(key.Event{Name: key.NameHome, State: key.Press})
 	driveFrame(w, ops, r, expandedSize)
 	r.Queue(
@@ -353,11 +298,6 @@ func TestSidebarKeyboardReachesAnItemNeverLaidOut(t *testing.T) {
 	}
 }
 
-// TestSidebarActiveSeedsTheSelection pins the relationship between the
-// caller's Item.Active and the list's own selection: Active is a seed,
-// not a competitor. The rail starts highlighting the Active row, and the
-// keyboard then moves the highlight off it — which is only observable
-// because both render through the same code path.
 func TestSidebarActiveSeedsTheSelection(t *testing.T) {
 	shaper := defaultShaper(t)
 	bg := color.NRGBA{R: 128, G: 128, B: 128, A: 255}
@@ -370,8 +310,6 @@ func TestSidebarActiveSeedsTheSelection(t *testing.T) {
 	driveFrame(w, ops, r, expandedSize)
 	driveFrame(w, ops, r, expandedSize)
 
-	// The live rail with Active=1 must look like the static render with
-	// Active=1: the seed reaches the same highlight the Render path draws.
 	live := golden.Capture(t, expandedSize, scene(w, bg))
 	static := sidebar.Render(shaper, sidebar.Props{Items: navItems(3, 1), Shaper: shaper},
 		false, tokens.PlatformLight, tokens.Spacing, tokens.DefaultTypography.SystemFont, sidebar.SectionStyle(tokens.DefaultTypography), tokens.Comfortable)
@@ -382,13 +320,10 @@ func TestSidebarActiveSeedsTheSelection(t *testing.T) {
 		}
 	}
 
-	// Tab into the rail. It is a single keyboard stop — the scroll
-	// region — so one FocusForward is all it takes, and there is nothing
-	// else in this layout.Widget for the router to land on.
+	// The rail is a single keyboard stop, so one FocusForward reaches it.
 	r.MoveFocus(key.FocusForward)
 	driveFrame(w, ops, r, expandedSize)
 
-	// Home moves the selection to item 0, and the highlight with it.
 	r.Queue(key.Event{Name: key.NameHome, State: key.Press})
 	driveFrame(w, ops, r, expandedSize)
 	moved := golden.Capture(t, expandedSize, scene(w, bg))
@@ -399,11 +334,6 @@ func TestSidebarActiveSeedsTheSelection(t *testing.T) {
 	}
 }
 
-// TestSidebarToggleDispatchesOnToggleCollapse verifies that clicking
-// the toggle affordance invokes OnToggleCollapse exactly once. With
-// PxPerDp=1, an expanded sidebar (220 wide) renders its toggle as a
-// 220×36 hit area (the Comfortable control height) at the top of
-// the frame; (96, 24) lands squarely inside.
 func TestSidebarToggleDispatchesOnToggleCollapse(t *testing.T) {
 	var toggleCount int
 	props := sidebar.Props{
@@ -418,7 +348,7 @@ func TestSidebarToggleDispatchesOnToggleCollapse(t *testing.T) {
 
 	r := new(gioinput.Router)
 	ops := new(op.Ops)
-	// Two warm-up frames so the router has stable hit-test data for the
+	// Two warm-up frames, so the router has stable hit-test data for the
 	// toggle's clip area before pointer events are queued.
 	driveFrame(w, ops, r, expandedSize)
 	driveFrame(w, ops, r, expandedSize)
@@ -435,8 +365,7 @@ func TestSidebarToggleDispatchesOnToggleCollapse(t *testing.T) {
 	}
 }
 
-// densityTheme returns a theme whose density is d, with sharp corners
-// for golden determinism, mirroring components' density tests.
+// Sharp corners keep the goldens deterministic.
 func densityTheme(d tokens.Density) theme.Theme {
 	th := theme.Default()
 	th.Density = rx.Of(d)
@@ -444,9 +373,8 @@ func densityTheme(d tokens.Density) theme.Theme {
 	return th
 }
 
-// TestSidebarCompactGolden records or diffs the compact-density golden
-// through the LIVE pipeline (the static Render path is frozen at
-// tokens.Comfortable): the toggle and item pitch drop from 36 to 28 dp.
+// The static Render path is fixed at tokens.Comfortable, so this golden goes
+// through the live pipeline.
 func TestSidebarCompactGolden(t *testing.T) {
 	lightBG := color.NRGBA{R: 240, G: 240, B: 240, A: 255}
 	props := sidebar.Props{Items: navItems(3, 1), Collapsed: rx.Of(false), Shaper: defaultShaper(t)}
@@ -454,9 +382,8 @@ func TestSidebarCompactGolden(t *testing.T) {
 	golden.Render(t, "light-compact-expanded", expandedSize, scene(w, lightBG))
 }
 
-// indexIcon returns a 16×16 filled square whose colour varies with the
-// item index, so rows are visually distinguishable in the overflow
-// goldens: a scrolled-to-bottom viewport cannot be mistaken for the top.
+// The colour follows the index, so a scrolled-to-bottom viewport cannot be
+// mistaken for the top.
 func indexIcon(i int) icons.Painter {
 	c := color.NRGBA{R: uint8(20 * i), G: 0x80, B: 0xf6, A: 0xff}
 	return func(gtx layout.Context, box int, _ color.NRGBA) {
@@ -465,15 +392,9 @@ func indexIcon(i int) icons.Painter {
 	}
 }
 
-// TestSidebarOverflowGolden records or diffs the scroll-region overflow
-// goldens: 12 items overflow the 256 px frame at every combination of
-// width and density (comfortable fits ~6 rows under the toggle, compact
-// ~8). Each case scrolls to the bottom through the live pipeline's
-// pointer path before capturing, and the last item is Active, so the
-// golden shows the previously inoperable end of the list — the
-// highlighted row against the bottom edge. A pixel diff against the
-// unscrolled frame guards the scroll itself: if the wheel event stopped
-// moving the list, the golden would silently pin the top view.
+// The pixel diff against the unscrolled frame guards the scroll itself: if
+// the wheel event stopped moving the list, the golden would silently pin the
+// top view.
 func TestSidebarOverflowGolden(t *testing.T) {
 	lightBG := color.NRGBA{R: 240, G: 240, B: 240, A: 255}
 	// Enough rows to overrun the frame at BOTH densities: the sidebar's row
@@ -512,9 +433,9 @@ func TestSidebarOverflowGolden(t *testing.T) {
 			driveFrame(w, ops, r, tc.size)
 			before := golden.Capture(t, tc.size, scene(w, lightBG))
 
-			// One wheel event larger than the total overflow; the list
-			// clamps at the end. The frame that absorbs the scroll still
-			// draws from the old first index; the settled frame follows.
+			// One wheel event larger than the total overflow; the list clamps at the
+			// end. The frame that absorbs the scroll still draws from the old first
+			// index; the settled frame follows.
 			r.Queue(pointer.Event{
 				Kind:     pointer.Scroll,
 				Position: f32.Pt(24, 128),
@@ -535,18 +456,14 @@ func TestSidebarOverflowGolden(t *testing.T) {
 	}
 }
 
-// itemMid is the y of the middle of item i in a Comfortable rail at
-// PxPerDp 1: the toggle takes the control height at the top and every item
-// below it takes the sidebar's own row height.
+// The result is in pixels at PxPerDp 1, in a Comfortable rail.
 func itemMid(i int) int {
 	toggleH, rowH := int(tokens.Comfortable.ControlHeight), int(sidebar.RowHeight)
 	return toggleH + i*rowH + rowH/2
 }
 
-// sectionItems returns the rail the row goldens picture: two runs of entries,
-// the second headed by a small heading, each row a symbol, a name and a count,
-// and one row with neither symbol nor count to show that the columns do not
-// move when an entry has less to say.
+// One row has neither symbol nor count, to show that the columns do not
+// move.
 func sectionItems() []sidebar.Item {
 	return []sidebar.Item{
 		{Icon: testIcon(), Title: "Everything", Count: "128", Active: true, OnClick: func(_ layout.Context) {}},
@@ -557,9 +474,6 @@ func sectionItems() []sidebar.Item {
 	}
 }
 
-// TestSidebarSectionGolden records or diffs the rail as the platform draws
-// one: rows of a symbol, a title and a count, and a second run headed by a
-// small heading with air above it and no line.
 func TestSidebarSectionGolden(t *testing.T) {
 	shaper := defaultShaper(t)
 	cases := []struct {
@@ -580,25 +494,12 @@ func TestSidebarSectionGolden(t *testing.T) {
 	}
 }
 
-// TestSidebarRowStandsInTheMeasuredColumns reads the three parts of a row off
-// a rendered rail and holds each to the column the platform draws it in:
-// the symbol's square at SymbolInset, the title's first column at TitleInset,
-// and the count's advance edge CountAdvanceInset at the row's size in from
-// the rail's. The row is drawn at the System font role and at Title 2, so a
-// count in another style keeps the measured column.
+// The symbol is a flat blue square, so its columns are told from the text
+// by colour.
 //
-// The symbol is a flat blue square, so its own columns are told from the text
-// by colour rather than by position. The title is read as the first drawn
-// column past it.
-//
-// The count is found by its pixels and measured by its advance. The test
-// draws the count alone on the rail's fill and finds the shift at which the
-// row's pixels match that drawing exactly, with no coverage floor. The shift
-// plus the run's advance is the count's advance edge, and that edge is what
-// the test holds to the column. The test does not hold the drawn digits'
-// last covered column. The widened face's outline grows with the stem
-// weight, so its pixels can run a fraction of a pixel past the column. That
-// is the stem and not the count's place.
+// The test holds the count's advance edge and not the last covered column
+// of the drawn digits: the widened face's outline grows with the stem weight,
+// so its pixels can run a fraction of a pixel past the column.
 func TestSidebarRowStandsInTheMeasuredColumns(t *testing.T) {
 	for _, tc := range []struct {
 		name  string
@@ -623,8 +524,6 @@ func rowStandsInTheMeasuredColumns(t *testing.T, style tokens.TextStyle) {
 	if img == nil {
 		t.Skip("no capture backend")
 	}
-	// The one row sits under the toggle, whose height is the density's
-	// control height; read the band the row occupies.
 	top := int(tokens.Comfortable.ControlHeight)
 	bottom := top + int(sidebar.RowHeight) - 1
 	var symMin, symMax = expandedW, -1
@@ -635,8 +534,6 @@ func rowStandsInTheMeasuredColumns(t *testing.T, style tokens.TextStyle) {
 			}
 		}
 	}
-	// A title column counts from golden.ColumnCoverageFloor, read past the
-	// symbol's square.
 	fill := color.RGBA(tokens.PlatformLight.SidebarMaterial)
 	titleFrom := int(sidebar.SymbolInset + sidebar.SymbolBox)
 	textMin, titleOK := golden.FirstTextColumn(img, fill, titleFrom, expandedW/2, top, bottom)
@@ -656,11 +553,9 @@ func rowStandsInTheMeasuredColumns(t *testing.T, style tokens.TextStyle) {
 	if textMin > int(sidebar.TitleInset)+2 {
 		t.Errorf("the title starts at x=%d, want TitleInset %v or the glyph's own bearing past it", textMin, sidebar.TitleInset)
 	}
-	// The count's advance edge falls within half a column of the place
-	// CountAdvanceInset at the style's size gives, in from the rail's
-	// trailing edge. The count stands at a whole column, so the edge cannot
-	// come nearer at every size. The platform's own counts end in two
-	// adjacent columns, x 266 or 267.
+	// The count stands at a whole column, so the edge cannot come nearer than
+	// half a column at every size. The platform's own counts end in two adjacent
+	// columns, x 266 or 267.
 	inset := sidebar.CountAdvanceInset(style.Size)
 	target := float64(expandedW) - float64(inset)
 	edge := float64(countX) + countAdvance(shaper, "46", style)
@@ -670,18 +565,13 @@ func rowStandsInTheMeasuredColumns(t *testing.T, style tokens.TextStyle) {
 	}
 }
 
-// countFill and countForeground are the fill and the colour of an unselected
-// row's count in the light rail.
 func countFill() color.NRGBA { return tokens.PlatformLight.SidebarMaterial }
 
 func countForeground() color.NRGBA {
 	return vgcolor.Flatten(sidebar.CountForeground(tokens.PlatformLight, false, false), countFill())
 }
 
-// countOrigin draws txt alone on the light rail's fill, as an unselected row
-// draws its count, and finds the column at which the rows top to bottom of
-// img match that drawing exactly. It reports the column of the drawing's
-// origin, and false when no shift or more than one shift matches.
+// It reports false when no shift or more than one shift matches.
 func countOrigin(t *testing.T, shaper *text.Shaper, img *image.RGBA, txt string, style tokens.TextStyle, top, bottom int) (int, bool) {
 	t.Helper()
 	size := image.Pt(expandedW/2, int(sidebar.RowHeight))
@@ -726,8 +616,8 @@ func countOrigin(t *testing.T, shaper *text.Shaper, img *image.RGBA, txt string,
 	return found, n == 1
 }
 
-// countAdvance is the advance of txt from its origin, in px, laid out in the
-// font the light rail draws an unselected row's count in at style.
+// The advance is in px, in the font the light rail draws an unselected row's
+// count in.
 func countAdvance(shaper *text.Shaper, txt string, style tokens.TextStyle) float64 {
 	gtx := typeset.WithFill(layout.Context{Metric: unit.Metric{PxPerDp: 1, PxPerSp: 1}}, countFill())
 	shaper.LayoutString(text.Parameters{
@@ -747,10 +637,6 @@ func countAdvance(shaper *text.Shaper, txt string, style tokens.TextStyle) float
 	return float64(end) / 64
 }
 
-// TestCountBearingIsRobotoAsShipped holds CountBearing to the face: the "2"
-// of Roboto Regular as shipped leaves 76 of its 2048 units between its
-// drawing and the end of its advance, at the System font role's size and at
-// Title 2's.
 func TestCountBearingIsRobotoAsShipped(t *testing.T) {
 	shaper := defaultShaper(t)
 	for _, style := range []tokens.TextStyle{tokens.DefaultTypography.SystemFont, tokens.DefaultTypography.Title2} {
@@ -779,10 +665,6 @@ func TestCountBearingIsRobotoAsShipped(t *testing.T) {
 	}
 }
 
-// TestSidebarSectionIsPartedByAirAlone holds the heading's own block to the
-// measurement and reads the air around it: between the row above a heading and
-// the row below it the rail draws its own fill and the heading's letters, and
-// nothing that runs the rail's width.
 func TestSidebarSectionIsPartedByAirAlone(t *testing.T) {
 	shaper := defaultShaper(t)
 	props := sidebar.Props{Items: sectionItems(), Shaper: shaper}
@@ -810,13 +692,8 @@ func TestSidebarSectionIsPartedByAirAlone(t *testing.T) {
 	}
 }
 
-// TestSidebarSymbolIsDrawnInTheMeasuredColour reads the row's symbol off a
-// rendered rail and holds it to the platform's own reading: black in light
-// and white in dark, stronger than the title standing beside it, and the
-// pill's own foreground on the selected row.
-//
-// The mark is the icon set's folder — the very mark the reference capture
-// measures — so what is read is a drawn vector and not a test shape.
+// The mark is the icon set's folder, the mark the reference capture
+// measures, so the test reads a drawn vector and not a test shape.
 func TestSidebarSymbolIsDrawnInTheMeasuredColour(t *testing.T) {
 	shaper := defaultShaper(t)
 	cases := []struct {
@@ -844,8 +721,6 @@ func TestSidebarSymbolIsDrawnInTheMeasuredColour(t *testing.T) {
 				t.Skip("no capture backend")
 			}
 			top := int(tokens.Comfortable.ControlHeight)
-			// The symbol's own square, the two rows the rail holds: the
-			// unselected one first, the selected one below it.
 			plain := extremeInSymbolBox(img, top, tc.colors.SidebarMaterial)
 			// A static render holds no focus, so the pill it draws is the
 			// grey one and the symbol on it is drawn in that pill's foreground.
@@ -860,10 +735,8 @@ func TestSidebarSymbolIsDrawnInTheMeasuredColour(t *testing.T) {
 	}
 }
 
-// extremeInSymbolBox returns the pixel of the row's symbol square that stands
-// furthest from fill, the surface the row carries — the mark's own plateau,
-// since a vector mark takes no stem darkening and reaches full coverage
-// inside its stems.
+// A vector mark takes no stem darkening and reaches full coverage inside its
+// stems, so the pixel furthest from fill is the mark's own plateau.
 func extremeInSymbolBox(img *image.RGBA, top int, fill color.NRGBA) color.NRGBA {
 	x0, x1 := int(sidebar.SymbolInset), int(sidebar.SymbolInset)+int(sidebar.SymbolBox)
 	base := int(fill.R) + int(fill.G) + int(fill.B)
@@ -886,9 +759,8 @@ func abs(v int) int {
 	return v
 }
 
-// TestSidebarDrawsNoTrailingLine holds the rail to the pane reading: the
-// platform's sidebar is an inset pane whose rim and shadow are the boundary,
-// so the rail itself draws nothing down its trailing edge. A hairline there
+// The platform's sidebar is an inset pane whose rim and shadow, drawn by
+// patterns/pane, are the boundary. A hairline down the rail's trailing edge
 // would be a second boundary inside the first.
 func TestSidebarDrawsNoTrailingLine(t *testing.T) {
 	shaper := defaultShaper(t)
@@ -908,16 +780,6 @@ func TestSidebarDrawsNoTrailingLine(t *testing.T) {
 	}
 }
 
-// TestTheRailDrawsThePlatformsTwoPills reads both pill states off a rendered
-// rail in both appearances: the accent pill under a white title while the
-// rail's list holds the keyboard, and the grey pill under the title in the
-// accent colour while it does not.
-//
-// Both are measured — the accent pill off voicememos-sidebar-{light,dark}.png
-// and the grey one off finder-sidebar-unfocused-{light,dark}.png, where the
-// pill keeps the same geometry — and what moves between the two frames is
-// the keyboard and nothing else: the same rail, the same selected row, the
-// keys handed to it by a click, which is what a rail does with a click.
 func TestTheRailDrawsThePlatformsTwoPills(t *testing.T) {
 	shaper := defaultShaper(t)
 	bg := color.NRGBA{R: 128, G: 128, B: 128, A: 255}
@@ -929,9 +791,8 @@ func TestTheRailDrawsThePlatformsTwoPills(t *testing.T) {
 		{"dark", tokens.PlatformDark},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			// The icon set's folder — the very mark the reference capture
-			// measures — so what is read on the pill is a drawn vector and
-			// not a test shape.
+			// The icon set's folder is the mark the reference capture measures, so what
+			// is read on the pill is a drawn vector and not a test shape.
 			props := sidebar.Props{
 				Items: []sidebar.Item{
 					{Icon: icons.Mark(icons.Folder), Title: itemTitles[0], Active: true, OnClick: func(layout.Context) {}},
@@ -974,9 +835,8 @@ func TestTheRailDrawsThePlatformsTwoPills(t *testing.T) {
 			driveFrame(w, ops, r, expandedSize)
 			held := capture(t)
 
-			// The pill's own fill, read well inside it and clear of the
-			// symbol and the title: the row's trailing half, which carries
-			// no count in these items.
+			// Read well inside the pill and clear of the symbol and the title: the
+			// row's trailing half holds no count in these items.
 			x := expandedW - int(sidebar.SelectionInset) - 4
 			y := itemMid(0)
 			for _, c := range []struct {
@@ -991,12 +851,10 @@ func TestTheRailDrawsThePlatformsTwoPills(t *testing.T) {
 					t.Errorf("the pill %s reads %v at (%d, %d), want the measured %v", c.what, got, x, y, c.want)
 				}
 			}
-			// No ring: a rail says where the keyboard is in the pill's
-			// colour, so the list's own edges must read the same in both
-			// frames. The band would land on the viewport's outermost
-			// columns and rows, which is where these four points stand —
-			// down an unfilled row, in the rail's own leading column at
-			// the list's head, and across the list's foot.
+			// A rail shows the keyboard in the pill's colour and draws no ring, so the
+			// list's own edges must read the same in both frames. A ring would land on
+			// the viewport's outermost columns and rows, which is where these four
+			// points stand.
 			listTop := int(tokens.Comfortable.ControlHeight)
 			plainY := listTop + int(sidebar.RowHeight) + int(sidebar.RowHeight)/2
 			for _, at := range []image.Point{
@@ -1011,9 +869,8 @@ func TestTheRailDrawsThePlatformsTwoPills(t *testing.T) {
 				}
 			}
 
-			// The title on each pill: the pixel of the title's own run
-			// standing furthest from the fill under it, which is the
-			// glyph's plateau.
+			// The pixel of the title's run that stands furthest from the fill under it
+			// is the glyph's plateau.
 			for _, c := range []struct {
 				what string
 				img  *image.RGBA
@@ -1045,18 +902,11 @@ func sameColour(got color.RGBA, want color.NRGBA) bool {
 	return !off(got.R, want.R) && !off(got.G, want.G) && !off(got.B, want.B) && got.A == want.A
 }
 
-// TestSectionDisclosureStandsInTheRailsTrailingColumn reads the control that
-// collapses a section off a drawn block: the closed mark's own last covered
-// column must land on CountInset — the rail has ONE trailing column, and the
-// heading's control shares it with the counts on the rows below — and turning
-// the section open must move the drawing without moving the block.
-//
-// The mark's extent is read off the pixels rather than taken from the
-// arithmetic that placed it, because the platform's column is measured
-// against a drawn pixel and not a layout box. One column of slack is allowed
-// and is the set's own: the figure covers a third of its box, which at a 20
-// dp box is 6.67 dp of clear space at each end and cannot be landed on a
-// whole column by an inset stated in whole dp.
+// The extent is read off the pixels, because the platform's column is
+// measured against a drawn pixel and not a layout box. One column of slack
+// is the set's own: the figure covers a third of its box, which at a 20 dp
+// box is 6.67 dp of clear space at each end, and an inset in whole dp cannot
+// land that on a whole column.
 func TestSectionDisclosureStandsInTheRailsTrailingColumn(t *testing.T) {
 	m := tokens.PlatformLight.SidebarMaterial
 	fill := color.NRGBA{R: m.R, G: m.G, B: m.B, A: m.A}
@@ -1128,10 +978,6 @@ func TestSectionDisclosureStandsInTheRailsTrailingColumn(t *testing.T) {
 	}
 }
 
-// TestSectionDisclosureDrawsTheSetsChevrons compares the control that collapses
-// a section with the set's own marks, pixel for pixel: a closed section draws
-// chevron-right and an open one draws chevron-down, both in the box and at the
-// offset PaintDisclosure measures.
 func TestSectionDisclosureDrawsTheSetsChevrons(t *testing.T) {
 	m := tokens.PlatformLight.SidebarMaterial
 	fill := color.NRGBA{R: m.R, G: m.G, B: m.B, A: m.A}
@@ -1170,9 +1016,6 @@ func TestSectionDisclosureDrawsTheSetsChevrons(t *testing.T) {
 	}
 }
 
-// TestSidebarSectionIsTheSmallSectionHeadingRole pins the role a section's
-// heading is set in: the Small section heading role, whole, from the
-// typography it is given.
 func TestSidebarSectionIsTheSmallSectionHeadingRole(t *testing.T) {
 	typ := tokens.DefaultTypography
 	if got := sidebar.SectionStyle(typ); got != typ.SmallSectionHeading {

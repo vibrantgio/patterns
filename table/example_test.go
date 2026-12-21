@@ -13,10 +13,6 @@ import (
 	"github.com/vibrantgio/theme/tokens"
 )
 
-// ExampleTable builds a Table from a fixed column set and a row stream: a
-// table's whole data is Columns plus an Items observable, with sort and
-// filter left to the consumer — Table renders whatever Items emits, in
-// that order.
 func ExampleTable() {
 	type row struct {
 		ID    int

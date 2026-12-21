@@ -14,9 +14,6 @@ import (
 	"github.com/vibrantgio/theme/tokens"
 )
 
-// TestRowsAtThePlatformsTextSizeAreTheMeasuredConstants holds the zero Rows
-// to the package's measured constants, so a sidebar that never sets a text
-// size draws as the platform's Medium setting does.
 func TestRowsAtThePlatformsTextSizeAreTheMeasuredConstants(t *testing.T) {
 	for _, r := range []sidebar.Rows{{}, sidebar.RowsAt(0)} {
 		got := []unit.Dp{r.Height(), r.SymbolBox(), r.TitleInset(), r.SectionHeight(), r.SectionCapTop(), r.SectionBaseline(), r.DisclosureBox()}
@@ -32,10 +29,8 @@ func TestRowsAtThePlatformsTextSizeAreTheMeasuredConstants(t *testing.T) {
 	}
 }
 
-// TestRowsGiveTheSmallSettingAt11Points holds the rule to the platform's
-// Small setting: at 11 pt text the row is 24 dp and the title's column moves
-// 4 dp toward the symbol, as finder-sidebar-small-{light,dark}.png measures.
-// The row stops at the Small row below 11 pt; the other sizes follow the same rates.
+// At 11 pt the row is 24 dp and the title's column moves 4 dp toward the
+// symbol, as finder-sidebar-small-{light,dark}.png measures.
 func TestRowsGiveTheSmallSettingAt11Points(t *testing.T) {
 	cases := []struct {
 		size                 tokens.TextSize
@@ -54,7 +49,6 @@ func TestRowsGiveTheSmallSettingAt11Points(t *testing.T) {
 		if got := r.Style(tokens.DefaultTypography.SystemFont).Size; got != c.txt {
 			t.Errorf("size %d: the title is %v pt, want %v", c.size, got, c.txt)
 		}
-		// The gap between the symbol's box and the title keeps its size.
 		if gap := r.TitleInset() - sidebar.SymbolInset - r.SymbolBox(); gap != sidebar.TitleInset-sidebar.SymbolInset-sidebar.SymbolBox {
 			t.Errorf("size %d: the gap is %v", c.size, gap)
 		}
@@ -66,8 +60,6 @@ func TestRowsGiveTheSmallSettingAt11Points(t *testing.T) {
 	}
 }
 
-// TestSidebarAtThePlatformsTextSizeDrawsAsWithout holds a sidebar given the
-// platform's text size to the pixels of one given none.
 func TestSidebarAtThePlatformsTextSizeDrawsAsWithout(t *testing.T) {
 	shaper := defaultShaper(t)
 	bg := color.NRGBA{R: 240, G: 240, B: 240, A: 255}
@@ -83,8 +75,6 @@ func TestSidebarAtThePlatformsTextSizeDrawsAsWithout(t *testing.T) {
 	}
 }
 
-// textSizeItems are the rows the text size goldens show: symbols, counts, a
-// section heading and the selected row.
 func textSizeItems() []sidebar.Item {
 	folder := icons.Mark(icons.Folder)
 	click := func(_ layout.Context) {}
@@ -97,9 +87,6 @@ func textSizeItems() []sidebar.Item {
 	}
 }
 
-// TestSidebarTextSizeGolden records or diffs a sidebar with a section
-// heading, rows with symbols and counts and a selected row, at the smallest,
-// the platform's and the largest text size, in light and in dark.
 func TestSidebarTextSizeGolden(t *testing.T) {
 	shaper := defaultShaper(t)
 	frame := image.Pt(expandedW, 320)
@@ -133,8 +120,7 @@ func TestSidebarTextSizeGolden(t *testing.T) {
 	}
 }
 
-// pillRun returns the first and last rows of the frame, down column x, that
-// hold the selected row's grey pill, and -1, -1 when none does.
+// The result is -1, -1 when no row holds the pill.
 func pillRun(img image.Image, x int) (int, int) {
 	want := sidebar.SelectionFill(tokens.PlatformLight, true)
 	first, last := -1, -1
@@ -151,11 +137,6 @@ func pillRun(img image.Image, x int) (int, int) {
 	return first, last
 }
 
-// TestSidebarTextSizeKeepsTheSelectedRowInView changes the text size of a
-// rail longer than its frame, with a section above the selected row, from
-// the platform's to the largest between two layouts. A selected row that the
-// viewport showed in part comes whole into view at the new height. A
-// selected row out of view stays out of view.
 func TestSidebarTextSizeKeepsTheSelectedRowInView(t *testing.T) {
 	shaper := defaultShaper(t)
 	bg := color.NRGBA{R: 240, G: 240, B: 240, A: 255}

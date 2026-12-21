@@ -15,12 +15,8 @@ import (
 	"github.com/vibrantgio/theme/tokens"
 )
 
-// BenchmarkTableLayout proves the table's per-frame layout cost is
-// O(visible-rows), not O(len(items)). The body height is fixed at 360 px
-// and the row height at 36 dp/px, so the viewport fits ~9 rows. ns/op
-// should stay roughly flat as N grows from 10 to 10000; if the table
-// accidentally iterates rows during header or width computation, this
-// benchmark immediately surfaces O(N) growth.
+// ns/op stays roughly flat as N grows from 10 to 10000; a table that
+// iterated rows during header or width computation would show O(N) growth.
 func BenchmarkTableLayout(b *testing.B) {
 	shaper := tokens.DefaultTypography.DeterministicShaper()
 	cols := []table.Column[row]{
@@ -50,12 +46,8 @@ func BenchmarkTableLayout(b *testing.B) {
 	}
 }
 
-// TestBenchmarkConfirmsConstantCost is a coarse runtime guard for the
-// O(visible-rows) claim: it measures ns/op at N=100 and N=10000 directly
-// and fails if the 10000-row layout exceeds 4× the 100-row layout. The
-// 4× tolerance is generous enough that GC and timer jitter don't
-// produce false positives, but tight enough that a real O(N) regression
-// (which would show ~100× growth) trips it.
+// The 4× tolerance absorbs GC and timer jitter, and a real O(N) regression
+// shows about 100× growth.
 func TestBenchmarkConfirmsConstantCost(t *testing.T) {
 	shaper := tokens.DefaultTypography.DeterministicShaper()
 	cols := []table.Column[row]{
@@ -95,7 +87,6 @@ func TestBenchmarkConfirmsConstantCost(t *testing.T) {
 	}
 }
 
-// row is a minimal row type carrying three columns of varying types.
 type row struct {
 	ID    int
 	Name  string

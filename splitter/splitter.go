@@ -1,27 +1,3 @@
-// Package splitter provides the splitter: the control that resizes two
-// regions against each other. It is the seam between them made operable —
-// it draws as the seam draws, at the seam's width and in the seam's
-// colour, and thickens and firms while a hand is on it. Its hit area is
-// wider than the line it draws, the resize pointer shows over it, and
-// dragging it moves the boundary within the bounds the caller states,
-// never past them.
-//
-// The package owns the line and the hand on it, and nothing else. It
-// lays out no regions and reserves no space: the caller arranges the two
-// regions, states where their boundary sits, and hears the new position
-// back through a callback. That is what lets one splitter serve a
-// boundary held as a fraction of the available length and one held as an
-// absolute trailing width — both are pixels along an axis by the time
-// they reach here, and the caller converts back into whatever it keeps.
-//
-// Everything the package takes and reports along the main axis is in
-// pixels, measured from the origin of the layout.Context it is given. A
-// caller holding dp converts with gtx.Dp on the way in and divides by
-// gtx.Metric.PxPerDp on the way out. The cross axis is barely stated at
-// all: the seam runs the whole cross extent of the constraints it is
-// handed, so a caller that wants a shorter line constrains a copy of the
-// context. The one thing said about that axis is [Props.HitSpan], for the
-// boundary whose line runs further than a hand may take hold of it.
 package splitter
 
 import (
@@ -41,124 +17,90 @@ import (
 )
 
 const (
-	// SeamDp is what the splitter paints at rest: the seam's own width,
-	// which is the width the platform's own splitters take. A seam runs a
-	// whole edge, so its width is the width of the scar it leaves across
-	// everything it crosses: at a hairline it crosses a band the way a
-	// platform splitter does, and anything wider severs the band into two
-	// pieces. It is the width a pane's rim is drawn at too, so a window
-	// whose boundaries are drawn for different reasons still draws them at
-	// one weight.
+	// The platform's own splitters take this width. At a hairline the seam
+	// crosses a band the way a platform splitter does; anything wider severs the
+	// band into two pieces. A pane's rim is drawn at this width too, so a
+	// window's boundaries draw at one weight.
 	SeamDp = 1
 
-	// GrabbedDp is what it paints while a hand is on it: the same line,
-	// thick enough to read as a change of state rather than as a second
-	// edge beside the first. The hit area does not move with it — a target
-	// that grew under the hand holding it would be a target that jumped.
+	// Thick enough to read as a change of state and not as a second edge. The
+	// hit area does not grow with it: a target that grew under the hand holding
+	// it would be a target that jumped.
 	GrabbedDp = 2
 
-	// HitDp is the band the line is taken by. Paint and hit are
-	// deliberately different sizes: a hairline is what the eye wants and
-	// an impossible pointer target, so the band reaches into both regions
-	// rather than reserving a gutter of its own. It is added to the op
-	// stream after the regions, so the topmost area takes the hit — which
-	// is what should happen to a press this close to the boundary.
+	// A hairline is an impossible pointer target, so the band reaches into both
+	// regions and reserves no gutter. It is added to the op stream after the
+	// regions, so the band takes a press this close to the boundary.
 	HitDp = 6
 )
 
-// SeamWidth is what the line paints at rest, in pixels — never less than
-// one, because a hairline that rounds to nothing is no line at all.
+// The result is in pixels and never less than one: a hairline that rounds to
+// nothing is no line at all.
 func SeamWidth(gtx layout.Context) int {
 	return max(gtx.Dp(unit.Dp(SeamDp)), 1)
 }
 
-// HitWidth is the width of the band the line is taken by, in pixels. It
-// is never narrower than the line: the target is wider than what it
-// drags, or it is not a target.
+// The result is in pixels and never narrower than the line: the target is
+// wider than what it drags, or it is not a target.
 func HitWidth(gtx layout.Context) int {
 	return max(gtx.Dp(unit.Dp(HitDp)), SeamWidth(gtx))
 }
 
-// SeamColor is the colour of the resting line: the platform's measured
-// seam, [tokens.PlatformColors.Seam], which is a value per scheme and not
-// a coverage over what the line crosses. Nothing is computed here — every
-// seam the library draws reads this one function, so two lines of the one
-// kind cannot disagree.
+// Every seam the library draws reads this one function, so two lines of
+// one kind cannot disagree.
 func SeamColor(c tokens.PlatformColors) color.NRGBA {
 	return c.Seam
 }
 
-// GrabbedColor is the colour of the line while a hand is on it: the same
-// line with the platform's hover overlay laid into it, which is what the
-// platform lays over a control the pointer is on. The line firms rather
-// than changing to a colour of its own.
+// The line firms with the platform's hover overlay and does not change to a
+// colour of its own.
 func GrabbedColor(c tokens.PlatformColors) color.NRGBA {
 	return vgcolor.Flatten(c.HoverOverlay, SeamColor(c))
 }
 
-// Span is a range along the cross axis, in pixels from the origin of the
-// context the splitter is laid out in. Its zero value is the whole cross
-// extent rather than an empty range: a splitter that states nothing about
-// the cross axis takes all of it.
+// In pixels from the origin of the context the splitter is laid out in. The
+// zero value is the whole cross extent and not an empty range.
 type Span struct{ Min, Max int }
 
-// Props states one splitter for one frame.
 type Props struct {
-	// Axis is the axis the boundary moves along: layout.Horizontal for a
-	// vertical line parting two side-by-side regions, layout.Vertical for
-	// a horizontal one parting two stacked regions.
+	// layout.Horizontal is a vertical line between side-by-side regions;
+	// layout.Vertical is a horizontal line between stacked regions.
 	Axis layout.Axis
 
-	// Boundary is where the two regions meet, in pixels along Axis from
-	// the origin of the context the splitter is laid out in. The line is
-	// drawn there and a drag is measured from there.
+	// In pixels along Axis from the origin of the context the splitter is laid
+	// out in. The line is drawn there and a drag is measured from there. The
+	// splitter keeps no boundary: the caller passes back the value OnChange
+	// reported. A caller holding dp converts with gtx.Dp on the way in and
+	// divides by gtx.Metric.PxPerDp on the way out.
 	Boundary float32
 
-	// Min and Max bound Boundary: the room the two regions allow between
-	// them, in the same pixels. A drag is reported clamped to them and
-	// never past them, so a caller that states neither pins the boundary
-	// at zero.
+	// In the same pixels. A drag is reported clamped to them, so a caller that
+	// states neither pins the boundary at zero.
 	Min, Max float32
 
-	// Colors resolves the line's two colours.
 	Colors tokens.PlatformColors
 
-	// Rest is the colour the resting line paints instead of the seam, for
-	// a boundary that is not a seam: a pane's trailing edge,
-	// where what parts the two regions is the pane's own rim and the
-	// splitter rides that pixel rather than laying a second line beside it.
-	// The zero value — no colour — is the seam.
-	//
-	// It reaches the resting line alone. Under a hand the line firms the
-	// way every other splitter's does, so a boundary the reader has taken
-	// hold of reads the same wherever it is.
+	// For a boundary that is not a seam, such as a pane's trailing edge, where
+	// the splitter rides the pane's own rim. The zero value is the seam. It
+	// reaches the resting line alone: under a hand the line firms the way every
+	// other splitter's does.
 	Rest color.NRGBA
 
-	// HitSpan is the part of the cross extent a hand may take hold of,
-	// for a boundary whose line runs further than the boundary does: a
-	// seam crossing the bands a window carries above and below its
-	// regions, which are the window's and not the boundary's. The line
-	// still runs the whole extent — a seam that stopped at a band would
-	// say the window is divided in one place and joined in another — and
-	// only the band the pointer is taken by is cut back. The zero value
-	// hands the whole extent over, which is what a splitter between two
-	// plain regions wants.
+	// For a seam that crosses the bands a window has above and below its
+	// regions. The line still runs the whole extent, because a seam that
+	// stopped at a band would show the window divided in one place and joined in
+	// another. The zero value is the whole extent.
 	HitSpan Span
 
-	// OnChange is invoked with the new boundary, already clamped, for
-	// every pointer event that moves it. It is called during Update, on
-	// the frame goroutine.
+	// It is called with the boundary already clamped, during Update, on the
+	// frame goroutine.
 	OnChange func(boundary float32)
 }
 
-// State is one splitter's hand across frames: whether it is being
-// dragged, whether a pointer rests on it, and where a drag began. The
-// caller holds one per splitter for the lifetime of the composition it
-// belongs to and touches it only on the frame goroutine.
-//
-// A nil *State is a splitter nothing can take hold of: it draws the
-// resting line and adds no hit area and no pointer. That is the static
-// render path — a stored image has no hand in it.
+// The caller holds one per splitter for the lifetime of the composition it
+// belongs to and touches it only on the frame goroutine. A nil *State draws
+// the resting line and adds no hit area and no pointer: a stored image has
+// no hand in it.
 type State struct {
 	// tag is non-zero-size so its address is a unique event tag.
 	tag      struct{ _ byte }
@@ -168,20 +110,14 @@ type State struct {
 	hovering bool
 }
 
-// Dragging reports whether a drag is in progress.
 func (s *State) Dragging() bool { return s != nil && s.dragging }
 
-// Grabbed reports whether a hand is on the splitter — dragging it, or
-// resting on it about to. It is what the thickened line says.
 func (s *State) Grabbed() bool { return s != nil && (s.dragging || s.hovering) }
 
-// Update takes the splitter's pointer events and reports the boundary
-// they move it to. Layout calls it, so a caller that arranges its regions
-// after the splitter has nothing else to do; a caller whose regions are
-// arranged from the boundary calls Update first, so that the whole frame
-// is drawn at the position this frame's drag reached rather than the
-// previous one's. Calling it twice in a frame is harmless: the second
-// call finds the queue drained.
+// Layout calls it. A caller whose regions are arranged from the boundary
+// calls Update first, so that the whole frame is drawn at the position this
+// frame's drag reached. A second call in a frame is harmless: it finds the
+// queue drained.
 func (s *State) Update(gtx layout.Context, p Props) {
 	if s == nil {
 		return
@@ -221,16 +157,16 @@ func (s *State) Update(gtx layout.Context, p Props) {
 	}
 }
 
-// Layout draws the line at Boundary and puts the hit area and the resize
-// pointer over it, both running the full cross extent of the context's
-// constraints unless [Props.HitSpan] cuts the band back. It returns the
-// rectangle the line itself paints, which is the only space the splitter
+// The caller lays out the two regions; the splitter reserves no space for
+// them.
+// The result is the rectangle the line paints, the only space the splitter
 // takes; the hit area overlaps the regions on either side and takes none.
+// The line runs the full cross extent of the constraints, so a caller that
+// wants a shorter line constrains a copy of the context.
 //
 // The regions are drawn first and the line after them, so a region that
-// overruns its constraints cannot erase it; the hit area comes last,
-// because it is the only one of the three whose rectangle overlaps its
-// neighbours.
+// overruns its constraints cannot erase it; the hit area comes last, because
+// it is the only one of the three whose rectangle overlaps its neighbours.
 func (s *State) Layout(gtx layout.Context, p Props) layout.Dimensions {
 	s.Update(gtx, p)
 
@@ -247,8 +183,7 @@ func (s *State) Layout(gtx layout.Context, p Props) layout.Dimensions {
 		at = total
 	}
 
-	// The line at rest and the line under a hand are the same line: the
-	// thickening grows from the resting pixel rather than replacing it.
+	// The thickening grows from the resting pixel and does not replace it.
 	width, fill := seamPx, SeamColor(p.Colors)
 	if p.Rest.A != 0 {
 		fill = p.Rest

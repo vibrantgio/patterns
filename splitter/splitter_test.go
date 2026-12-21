@@ -20,19 +20,16 @@ import (
 )
 
 const (
-	frameLong  = 200 // the frame's length along the splitter's axis
-	frameShort = 100 // and across it
+	frameLong  = 200
+	frameShort = 100
 	boundary   = 100 // where the two regions meet, in px
 	boundMin   = 20
 	boundMax   = 180
 )
 
-// backdrop is what the frame is filled with before the splitter draws, so
-// that a pixel that is not this colour is a pixel of the line.
+// A pixel that is not this colour is a pixel of the line.
 var backdrop = color.NRGBA{R: 0x11, G: 0x22, B: 0x33, A: 0xff}
 
-// harness is one splitter under test: the state, the boundary it reports
-// back, and the frame it is laid out in.
 type harness struct {
 	st    splitter.State
 	axis  layout.Axis
@@ -68,9 +65,8 @@ func (h *harness) props() splitter.Props {
 	}
 }
 
-// frame lays the splitter out once through a live router, so that hit
-// area, pointer and drag all go through the same path an application's
-// frame does.
+// A live router, so that hit area, pointer and drag all go through the
+// path an application's frame does.
 func (h *harness) frame() {
 	h.ops.Reset()
 	gtx := layout.Context{
@@ -84,8 +80,7 @@ func (h *harness) frame() {
 	h.r.Frame(&h.ops)
 }
 
-// pt places a pointer at a main-axis position, halfway along the cross
-// axis, in the frame's own coordinates.
+// In the frame's own coordinates, halfway along the cross axis.
 func (h *harness) pt(main float32) f32.Point {
 	if h.axis == layout.Vertical {
 		return f32.Pt(frameShort/2, main)
@@ -93,8 +88,7 @@ func (h *harness) pt(main float32) f32.Point {
 	return f32.Pt(main, frameShort/2)
 }
 
-// ptAt places a pointer at a main-axis position and a cross-axis one, in
-// the frame's own coordinates.
+// In the frame's own coordinates.
 func (h *harness) ptAt(main, cross float32) f32.Point {
 	if h.axis == layout.Vertical {
 		return f32.Pt(cross, main)
@@ -102,7 +96,6 @@ func (h *harness) ptAt(main, cross float32) f32.Point {
 	return f32.Pt(main, cross)
 }
 
-// drag presses at from and moves to to, releasing at the end.
 func (h *harness) drag(from, to float32) {
 	// Two warm-up frames so the hit area is known to the router before
 	// the events are queued.
@@ -116,7 +109,6 @@ func (h *harness) drag(from, to float32) {
 	h.frame()
 }
 
-// last is the boundary the splitter reported last.
 func (h *harness) last(t *testing.T) float32 {
 	t.Helper()
 	if len(h.moves) == 0 {
@@ -138,9 +130,6 @@ func axes() []struct {
 	}
 }
 
-// TestSplitterDragMovesTheBoundaryWithThePointer verifies the plain case
-// on both axes: the boundary follows the pointer's main-axis travel, one
-// pixel per pixel, and ignores what the pointer does across the axis.
 func TestSplitterDragMovesTheBoundaryWithThePointer(t *testing.T) {
 	for _, tc := range axes() {
 		t.Run(tc.name, func(t *testing.T) {
@@ -153,9 +142,6 @@ func TestSplitterDragMovesTheBoundaryWithThePointer(t *testing.T) {
 	}
 }
 
-// TestSplitterDragClampsAtBothEnds verifies the bounds each region
-// allows: a drag well past either end stops at the end and is reported
-// there, rather than being dropped or reported past it.
 func TestSplitterDragClampsAtBothEnds(t *testing.T) {
 	for _, tc := range axes() {
 		t.Run(tc.name, func(t *testing.T) {
@@ -177,10 +163,8 @@ func TestSplitterDragClampsAtBothEnds(t *testing.T) {
 	}
 }
 
-// TestSplitterHitAreaIsWiderThanTheLine verifies the half of the design
-// no image can state: what the splitter paints and what it is taken by
-// are different sizes. A press two pixels off the hairline — outside the
-// line, inside the band — must start a drag.
+// No image can show the hit area, so a press two pixels off the hairline,
+// outside the line and inside the band, must start a drag.
 func TestSplitterHitAreaIsWiderThanTheLine(t *testing.T) {
 	h := newHarness(layout.Horizontal)
 	h.drag(boundary+2, boundary+42)
@@ -189,13 +173,6 @@ func TestSplitterHitAreaIsWiderThanTheLine(t *testing.T) {
 	}
 }
 
-// TestSplitterHitSpanNarrowsTheBandAndNotTheLine verifies the one thing a
-// caller may say about the cross axis: the seam runs the window's whole
-// height and the hand-hold does not, because the bands crossing over it
-// belong to the window rather than to the boundary. A press on the line
-// outside the span moves nothing and falls through to whatever stands
-// there; the same press inside it drags; and the line paints at the
-// cross position the hand could not reach.
 func TestSplitterHitSpanNarrowsTheBandAndNotTheLine(t *testing.T) {
 	// The middle half of the cross extent is what a hand may take, so a
 	// quarter of the way along is outside it and half way is inside.
@@ -241,9 +218,6 @@ func TestSplitterHitSpanNarrowsTheBandAndNotTheLine(t *testing.T) {
 	}
 }
 
-// TestSplitterThickensUnderTheHandAndRestores verifies the state the line
-// itself says: at rest it paints the seam's hairline, with a hand on it
-// it paints thicker, and when the hand leaves it is a hairline again.
 // The widths are counted off the painted frame, not off the state.
 func TestSplitterThickensUnderTheHandAndRestores(t *testing.T) {
 	h := newHarness(layout.Horizontal)
@@ -276,8 +250,6 @@ func TestSplitterThickensUnderTheHandAndRestores(t *testing.T) {
 	}
 }
 
-// TestSplitterDragEndsOnRelease verifies that a release lets go: the
-// boundary stops following the pointer.
 func TestSplitterDragEndsOnRelease(t *testing.T) {
 	h := newHarness(layout.Horizontal)
 	h.drag(boundary, boundary+40)
@@ -292,9 +264,6 @@ func TestSplitterDragEndsOnRelease(t *testing.T) {
 	}
 }
 
-// TestSplitterShowsTheResizePointer verifies the pointer over the band:
-// the column resize on a boundary that moves across the window, the row
-// resize on one that moves up and down it.
 func TestSplitterShowsTheResizePointer(t *testing.T) {
 	cases := []struct {
 		name string
@@ -318,9 +287,6 @@ func TestSplitterShowsTheResizePointer(t *testing.T) {
 	}
 }
 
-// TestSplitterWithoutStateDrawsALineNothingTakes is the static render
-// path: a nil state draws the seam and adds neither hit area nor
-// pointer, because a stored image has no hand in it.
 func TestSplitterWithoutStateDrawsALineNothingTakes(t *testing.T) {
 	var st *splitter.State
 	if st.Grabbed() || st.Dragging() {
@@ -357,9 +323,8 @@ func TestSplitterWithoutStateDrawsALineNothingTakes(t *testing.T) {
 	}
 }
 
-// lineWidth captures the harness's current frame and counts the painted
-// run across the line, so that what is asserted is what a reader sees
-// rather than what the state believes.
+// The run is counted off the captured frame, so that what is asserted is
+// what a reader sees and not what the state believes.
 func lineWidth(t *testing.T, h *harness) int {
 	t.Helper()
 	img := golden.Capture(t, h.size, func(gtx layout.Context) layout.Dimensions {
@@ -369,8 +334,6 @@ func lineWidth(t *testing.T, h *harness) int {
 	return paintedRun(img, frameShort/2, frameLong)
 }
 
-// painted reports whether the pixel at a main-axis and cross-axis
-// position carries anything but the backdrop.
 func painted(img *image.RGBA, axis layout.Axis, main, cross int) bool {
 	p := image.Pt(main, cross)
 	if axis == layout.Vertical {
@@ -380,8 +343,6 @@ func painted(img *image.RGBA, axis layout.Axis, main, cross int) bool {
 	return uint8(r>>8) != backdrop.R || uint8(g>>8) != backdrop.G || uint8(b>>8) != backdrop.B
 }
 
-// paintedRun counts the longest run of pixels along row y that is not the
-// backdrop, over the first n columns.
 func paintedRun(img *image.RGBA, y, n int) int {
 	run, best := 0, 0
 	for x := range n {
