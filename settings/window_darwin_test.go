@@ -48,8 +48,6 @@ const (
 // sends, one in each frame.
 const perGroup = 60
 
-// sent is the message that the control in a test group sends: the group's
-// index and the message's place in the group's series.
 type sent struct{ group, n int }
 
 func TestMain(m *testing.M) {
@@ -64,10 +62,8 @@ func TestMain(m *testing.M) {
 	app.Main()
 }
 
-// sender is the content of a test group: a control that sends one message
-// in each frame until it has sent perGroup, and asks for the next frame
-// while it sends. Its height in dp is the latest value of heights. After
-// its last message it closes done.
+// The sender's height in dp is the latest value of heights. After its last
+// message it closes done.
 func sender(index int, heights rx.Observable[unit.Dp], done chan struct{}) rx.Observable[layout.Widget] {
 	return rx.Defer(func() rx.Observable[layout.Widget] {
 		n := 0
@@ -87,21 +83,10 @@ func sender(index int, heights rx.Observable[unit.Dp], done chan struct{}) rx.Ob
 	})
 }
 
-// windowChild opens a main window and, through the application's update,
-// the Settings window with two test groups. It reports through its exit
-// status.
-//
-// The update holds the first of the groups' messages until both groups
-// have sent all of theirs, and then takes 1 ms for each. A window that
-// waits for the update draws no frame after its first few messages, so
-// its groups never finish. After the hold, the update must get every
-// message once, in the order of the frames: group 0 before group 1 in
-// each frame.
-//
-// The window must be as tall as its groups: 40 dp and 60 dp of content.
-// When the second group's content grows to 100 dp, the window must grow
-// by 40 dp. A second use of the item must open no second window, and the
-// raise that it asks for must give the open window a frame.
+// The update holds the first of the groups' messages until both groups have
+// sent all of theirs, and then takes 1 ms for each. A window that waits for the
+// update draws no frame after its first few messages, so its groups never
+// finish.
 func windowChild() int {
 	fail := func(format string, args ...any) int {
 		fmt.Printf(format+"\n", args...)
@@ -222,9 +207,6 @@ func windowChild() int {
 	return windowChildPassed
 }
 
-// The real Settings window gives the update every message of its groups'
-// controls, in order, while the update holds them; it is as tall as its
-// groups; and a second use of the item opens no second window.
 func TestARealSettingsWindowGivesEveryMessageFollowsItsGroupsAndOpensOnce(t *testing.T) {
 	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Minute)
 	defer cancel()

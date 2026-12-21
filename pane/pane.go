@@ -1,89 +1,3 @@
-// Package pane provides the Patterns Pane: the chrome column set in from a
-// window's leading, top and bottom edges rather than being one of them —
-// rounded on all four corners, with the platform's rim just inside that edge
-// and the shadow it casts on what lies around it, the window's own plane
-// showing on three sides and the content standing flush against the fourth.
-// Dismissed, it takes no width at all and what stood beside it reflows from
-// the window's own leading edge.
-//
-// WHAT KIND OF CHROME THIS IS. A window's regions divide into the document
-// and the chrome that frames it, and chrome divides again. FLUSH chrome runs
-// to the window's own edge and cannot be sent away, so it takes no outline
-// and a plain seam parts it from what it abuts. A PANE is the other kind — a
-// control sends it out of the window, so it is an OBJECT, and the inset, the
-// corner radius, the rim and the shadow are what say so. This package is the
-// second kind and only the second kind. An inset object needs no seam: the
-// rim and the plane showing around it do that work.
-//
-// MEASURED, voicememos-multi-folder-2026-09-18.png at 1x, Voice Memos on
-// macOS 26 over a black desktop. The window stands at x 56-1031, y 38-794
-// and the sidebar pane at x 64-283, y 46-786: eight pixels of the window's
-// own plane on the leading, top and bottom sides, and the content column
-// beginning at x=284 with no gap on the fourth. The pane's interior is
-// flat #f9f9f9, the platform's sidebar material through glass that has
-// black behind it — finder-window-untinted-light.png, whose desktop is
-// light, reads the same sidebar material at #f7f7f7 to the byte, so what
-// the black moves is two of 255 and the fill is that material either way.
-//
-// [RadiusDp] is that pane's corner. Fitted to the rim's own centreline
-// across the three corners the window's own rounding does not overlap —
-// top-trailing, bottom-trailing and bottom-leading — a circle lands them at
-// an rms of 0.12 to 0.15 of a pixel at r=17.2, 17.5 and 17.4, which is 17.35
-// to the rim's centre and 17.85 to the pane's outer edge. The window's own
-// corner in the same capture fits r=25.94 at an rms of 0.20, so the pane's
-// rounding is the window's own less the inset it stands at, which is what
-// [RadiusDp] is written as.
-//
-// THE PANE IS READ THROUGH ITS RIM AND ITS SHADOW. A pane is drawn in the
-// platform's chrome material in both schemes, which in the light appearance
-// is within two of 255 of the plane it stands on and in the dark appearance
-// within two of the content beside it — so neither boundary is a step of
-// fill, and both are the rim. [Surface] is the fill, [RimColor] the rim and
-// [Shadow] the shadow it casts, all three the platform's own names.
-//
-// The rim is drawn INSIDE the pane's own rounded rectangle, never on the
-// plane outside it: half a line lying on the plane would blur the one
-// boundary a reader uses to tell where the pane stops. It is painted as two
-// concentric fills rather than as a stroke, because a stroke is centred on
-// the path it follows and antialiases both of its sides — a one-pixel one
-// arrives as two rows of half-strength colour and the colour the palette
-// asked for is never actually painted.
-//
-// THE TOP STRIP IS DERIVED FROM THE WINDOW BUTTONS. Under a full-size
-// content treatment the window's control buttons are measured from the
-// window's own glass and from nothing drawn beneath them, and they stand
-// INSIDE this pane: MEASURED, the same capture, the three 14 px circles run
-// x 75-134 and y 57-70, nineteen pixels in from the window's glass on both
-// axes and so eleven in from the pane's own corner, their centre line at
-// y=64. [StripDp] is that arithmetic and not a taste, and it puts the
-// buttons' centre line on the strip's middle line, where a control standing
-// in the strip centres. [BandDp] is the band the window's content column
-// carries beside it, which is the deeper number: the pane's top edge sits
-// one margin inside it, as the capture shows.
-//
-// THE PANE'S OWN MARKS STAND BARE AT ITS TOP TRAILING CORNER. MEASURED,
-// the same capture: the new-folder mark is drawn over x 209-230 and the
-// sidebar toggle over x 252-271, both y 57-71 — on the buttons' own centre
-// line, their centres 42 apart, the trailing one ending twelve pixels clear
-// of the pane's rim — and neither carries a capsule, a fill or a rim. The
-// platform's bordered toolbar control is the BAND's drawing, not the
-// pane's. The shell's placing row stands the pane's marks at that corner.
-//
-// THE RECALL CONVENTION. A control that travels with the pane cannot be the
-// one that recalls it. The pane's own dismiss control rides the strip; the
-// control that brings the pane back must stand somewhere that survives the
-// pane — the window's own chrome row — and the two are the two halves of one
-// switch rather than duplicates of one control. This package draws neither:
-// which figure, which title and where the recalling half stands are the
-// window's business. What the package fixes is the geometry both halves
-// stand on.
-//
-// WHAT THE CALLER SUPPLIES. The pane takes its contents, its width and its
-// controls as parameters — this is chrome geometry composed inside a frame
-// the application owns, not a screen-level stream of components, so it is
-// laid out directly from a [layout.Context] and a palette rather than built
-// from an observable. Source is intentionally short — copy it into your own
-// app and modify as needed.
 package pane
 
 import (
@@ -104,125 +18,81 @@ import (
 	"github.com/vibrantgio/theme/typeset"
 )
 
-// The pane's geometry. Every number here is stated once and derived from
-// there; nothing in this package reads a density or a spacing step, because
-// a pane's inset is a property of the window it is set into and not of how
-// tightly its rows are set.
+// No number here reads a density or a spacing step: a pane's inset belongs
+// to the window it is set into, not to how tightly its rows are set.
 const (
-	// MarginDp is the inset the pane stands off the window's leading, top
-	// and bottom edges — the slivers of the window's own plane the reader
-	// sees around it — and the air its strip keeps at its trailing end. The
-	// pane is flush with what it stands beside on the fourth side, so the
-	// margin is spent on three. Those slivers claim no window drag of their
-	// own: a hand aims for the strip, not for an eight-dp gap, and a move
-	// action there would promise a handle too thin to hit.
+	// MarginDp is also the air the strip keeps at its trailing end. MEASURED,
+	// voicememos-multi-folder-2026-09-18.png: eight pixels of the window's own
+	// plane show on the leading, top and bottom sides. Those slivers claim no
+	// window drag: a move action there would promise a handle too thin to hit.
 	MarginDp = 8
 
-	// RadiusDp rounds the pane's four corners, concentric with the window's
-	// own: the platform rounds the window at 26 and the pane stands one
-	// margin inside it, which the package comment records the fit for.
+	// MEASURED, voicememos-multi-folder-2026-09-18.png: a circle fitted to the
+	// rim's centreline gives r=17.35, and the window's own corner fits r=25.94,
+	// so the pane's rounding is the window's own less the inset it stands at.
 	RadiusDp = 26 - MarginDp
 
-	// RimDp is the width of the rim drawn just inside the pane's edge. A
-	// rim runs a whole edge, so its width is the width of the scar it leaves
-	// across everything it crosses, and the platform draws it at one pixel
-	// on every side of every stored pane.
+	// The platform draws the rim at one pixel on every side of every stored pane.
 	RimDp = 1
 
-	// ButtonInsetDp is how far the window control buttons sit in from the
-	// window's own top and leading glass: the drawn circles' own edges,
-	// equal on both axes, measured from the glass and from nothing else.
-	// The number is the platform's, read off its sidebar apps — Finder,
-	// Mail, Notes and Voice Memos all draw the circles nineteen pixels in
-	// from both edges, which at one pixel per dp is nineteen. It is not what
-	// the toolkit does left alone (unasked, the buttons land at nine, the
-	// inset the platform's compact windows use), so a window that wants this
-	// placement states it rather than defaulting to it.
+	// MEASURED, voicememos-multi-folder-2026-09-18.png: the three 14 px circles
+	// run x 75-134 and y 57-70, nineteen pixels in from the glass on both axes.
+	// Finder, Mail, Notes and Voice Memos all draw the circles nineteen pixels in
+	// from the glass on both axes. Unasked, the toolkit puts the buttons at nine,
+	// the inset of the platform's compact windows, so a window that wants this
+	// placement states it.
 	ButtonInsetDp = 19
 
-	// StripDp is the pane's own top strip: deep enough to hold the buttons
-	// where the window puts them with the same air below them as above. The
-	// buttons' inset is measured from the glass and the strip from the
-	// pane's own edge, so the strip owes the margin back at both ends —
-	// which lands the buttons' centre line on the strip's own middle.
+	// The buttons' inset is measured from the glass and the strip from the
+	// pane's own edge, so the strip gives the margin back at both ends. That puts
+	// the buttons' centre line on the strip's middle.
 	StripDp = 2*(ButtonInsetDp-MarginDp) + desktop.WindowButtonDiameter
 
-	// BandDp is the toolbar band the window's other columns carry, which the
-	// pane passes through rather than cuts: nineteen pixels of inset either
-	// side of a fourteen pixel circle makes 52, and 52 is the band every
-	// stored toolbar capture measures — 8 px above a 36 px control and 8
-	// below it. The pane's own top edge stands one margin inside it.
+	// 52 is the band every stored toolbar capture measures: 8 px above a 36 px
+	// control and 8 below it. The pane's own top edge is one margin inside it.
 	BandDp = 2*ButtonInsetDp + desktop.WindowButtonDiameter
 
-	// ButtonGapDp is the air a band owes the window's control buttons: the
-	// clear band between the third circle's trailing edge and the leading
-	// edge of the first control standing beside it.
-	//
-	// MEASURED at 1x, voicememos-window.png — the one stored window that
-	// keeps a toolbar control beside its buttons over the sidebar region:
-	// the three circles run x 19-78 and the sidebar toggle's capsule begins
-	// at x=96, so seventeen columns of band stand between them. What
-	// [desktop.LeadingInset] reports is the bare glass the third circle ends
-	// at and carries no breathing room of its own, which is why the air is a
-	// number of the strip's own.
+	// MEASURED at 1x, voicememos-window.png: the three circles run x 19-78 and the
+	// sidebar toggle's capsule begins at x=96. [desktop.LeadingInset] reports the
+	// bare glass where the third circle ends, with no air of its own, so the air
+	// is a number of the strip's own.
 	ButtonGapDp = 17
 
-	// MarkGapDp is the clear band between two bare marks standing in the
-	// pane's top trailing corner: MEASURED, the two marks' drawn centres
-	// stand 42 apart in voicememos-multi-folder-2026-09-18.png, which at the
-	// 24 dp mark box every chrome mark in this library is drawn in leaves
-	// eighteen between the boxes. A caller passes it between two controls
-	// handed to the shell's placing row.
+	// MEASURED, voicememos-multi-folder-2026-09-18.png: the two marks' drawn
+	// centres are 42 apart, which leaves eighteen between the 24 dp mark boxes. A
+	// caller passes it between two controls given to the shell's placing row.
 	MarkGapDp = 18
 )
 
-// Buttons is where a window drawn with this pattern stands its three
-// control buttons, derived from [ButtonInsetDp] by the rule the platform's
-// own windows follow. Every number in it is the WINDOW's: no pane state, no
-// screen and no content enters into any of them, and dismissing the pane
-// moves none of them — a control that belongs to the window cannot shift
-// because a pane the reader dismissed used to be behind it.
+// No pane state, screen or content enters into these numbers, so dismissing
+// the pane moves none of the window's buttons.
 var Buttons = desktop.ButtonRunAt(ButtonInsetDp)
 
-// Surface is the fill the pane is drawn in: the platform's chrome material, the
-// fill every sidebar, toolbar and inspector on this platform carries. It is
-// a function of the set rather than a field, so that code holding a whole
-// set and code holding a frame-time snapshot can name the same fill.
+// Surface is a function of the set rather than a field, so that code holding
+// a whole set and code holding a frame-time snapshot name the same fill.
 func Surface(c tokens.PlatformColors) color.NRGBA {
 	return c.SidebarMaterial
 }
 
-// RimColor is the colour of the rim the pane has just inside its own
-// edge: the platform's measured value, opaque in both appearances, so
-// nothing is flattened here.
+// The platform's rim is opaque in both appearances, so nothing is flattened
+// here.
 func RimColor(c tokens.PlatformColors) color.NRGBA {
 	return c.PaneRim
 }
 
-// Shadow is the reading of the shadow the pane casts on what lies around
-// it: the peak coverage at the edge of a rectangle sunk below the pane, how
-// far the ramp carries out of it, and how far it is sunk. The three were
-// fitted together off one capture and [PaintShadow] spends them together.
+// The three values were fitted together off one capture, and [PaintShadow]
+// uses them together.
 func Shadow(c tokens.PlatformColors) tokens.DropShadow {
 	return c.PaneShadow
 }
 
-// Bounds answers the pane's rectangle in the coordinates of a window of the
-// given size: one [MarginDp] inside its leading, top and bottom edges, as
-// wide as width asks for. It is separate from the drawing so that a frame
-// can measure its arrangement — where its content begins, whether the pane
-// fits at all — without laying anything out.
-//
-// The rectangle is EMPTY in the states where there is no pane to draw:
-// hidden, which is the whole of the hidden contract (the pane takes no
-// width at all and the caller lays its content out from the window's own
-// leading edge, rather than collapsing to a rail that still has to be
-// reasoned about), a window with no area, and a window too small to set
-// anything into. A caller reads the emptiness rather than a flag.
-//
-// The pane and its margin may never take more than half the window: a
-// narrow window owes its document a readable column before it owes the
-// chrome its width.
+// Bounds is separate from the drawing so that a frame can measure its
+// arrangement without laying anything out. The rectangle is empty when the
+// pane is hidden, when the window has no area, and when the window is too
+// small to set anything into; a caller reads the emptiness rather than a flag.
+// Hidden, the pane takes no width, and the caller lays its content out from
+// the window's own leading edge. The pane and its margin never take more than
+// half the window: a narrow window owes its document a readable column first.
 func Bounds(gtx layout.Context, size image.Point, width unit.Dp, hidden bool) image.Rectangle {
 	if hidden || size.X <= 0 || size.Y <= 0 {
 		return image.Rectangle{}
@@ -238,26 +108,16 @@ func Bounds(gtx layout.Context, size image.Point, width unit.Dp, hidden bool) im
 	return image.Rect(margin, margin, margin+w, size.Y-margin)
 }
 
-// Layout draws the pane at bounds — its rim, then its fill — and lays
-// contents inside it at the pane's full size.
+// Layout does not paint the shadow: the ramp falls on the column around the
+// pane, whose surface is painted after the pane and would cover it. The caller
+// calls [PaintShadow] where its own painting is done.
 //
-// It does NOT paint the shadow. The ramp falls on what stands AROUND the
-// pane, and in a window that is a column whose own surface is painted after
-// the pane has laid out, which would cover it; so the shadow is
-// [PaintShadow]'s and the caller spends it where its own painting is done.
-// A caller that paints nothing over the ramp may call it either side of
-// this.
-//
-// The contents are clipped to the FILL rather than to the boundary, so a
-// scrolled row that runs the pane's full width can neither cross an edge,
-// poke through a corner, nor paint over the rim that says the pane is an
-// object. An empty rectangle draws nothing, which is the dismissed state; a
-// nil contents draws the pane and nothing in it.
-//
-// The contents are laid out at the pane's origin, and Layout moves the
-// available room and the floating surfaces there with
-// [attachment.AvailableRoomAt]. A floating surface in the contents is
-// therefore placed against the window, not clipped by the fill.
+// The contents are clipped to the fill, so a scrolled row cannot cross an
+// edge, poke through a corner or paint over the rim. An empty rectangle draws
+// nothing; a nil contents draws the pane with nothing in it. Layout moves the
+// available room and the floating surfaces to the pane's origin with
+// [attachment.AvailableRoomAt], so a floating surface in the contents is
+// placed against the window, not clipped by the fill.
 func Layout(gtx layout.Context, c tokens.PlatformColors, bounds image.Rectangle, contents layout.Widget) {
 	if bounds.Empty() {
 		return
@@ -265,11 +125,11 @@ func Layout(gtx layout.Context, c tokens.PlatformColors, bounds image.Rectangle,
 	r := gtx.Dp(unit.Dp(RadiusDp))
 	w := max(gtx.Dp(unit.Dp(RimDp)), 1)
 
-	// Two concentric fills rather than a stroke, for the reason the package
-	// doc gives: filling the pane in the rim's colour and filling the inset
-	// pane back in over it leaves exactly one pixel of the rim's own colour
-	// down every straight run, with the corners' arcs antialiased against
-	// each other the way a fence's rim is drawn.
+	// Two concentric fills rather than a stroke: a stroke is centred on its path
+	// and antialiases both of its sides, so a one-pixel stroke arrives as two rows
+	// of half-strength colour. The rim is inside the pane's rectangle, because
+	// half a line on the plane outside would blur the boundary that shows where
+	// the pane stops.
 	rr := clip.RRect{Rect: bounds, NE: r, NW: r, SE: r, SW: r}
 	paint.FillShape(gtx.Ops, RimColor(c), rr.Op(gtx.Ops))
 	inner := clip.RRect{Rect: bounds.Inset(w), NE: max(r-w, 0), NW: max(r-w, 0), SE: max(r-w, 0), SW: max(r-w, 0)}
@@ -285,23 +145,11 @@ func Layout(gtx layout.Context, c tokens.PlatformColors, bounds image.Rectangle,
 	contents(gtx)
 }
 
-// PaintShadow paints the shadow the pane at bounds casts on what lies
-// around it: [Shadow]'s peak at the edge of the rectangle its offset sinks
-// below the pane, falling to nothing its reach out.
-//
-// WHERE TO CALL IT. The ramp falls outside the pane and on whatever stands
-// there, so it must be painted after that. A window's document column fills
-// its own surface after the pane has laid out — the pane comes first in the
-// op stream because it comes first in the reading order — and that fill
-// covers the ramp the pane cast on it. Such a caller paints the pane with
-// [Layout] where the reading order wants it and calls this LAST, once its
-// columns are down. A caller that paints nothing over the ramp calls it
-// wherever it likes.
-//
-// The pane's own rounded box is cut out of the drawing, which is what makes
-// the later call land what an earlier one landed: the pane's fill is
-// opaque, so a ramp under it and a ramp with its box removed are the same
-// image, and nothing this paints touches the pane's rim or its contents.
+// Call it after whatever stands around the pane is painted: a document column
+// fills its own surface after the pane has laid out, and that fill covers the
+// ramp. A caller that paints nothing over the ramp calls it wherever it
+// likes. The pane's own box is cut out of the drawing, and the pane's fill is
+// opaque, so a late call lands the same image as an early one.
 func PaintShadow(gtx layout.Context, c tokens.PlatformColors, bounds image.Rectangle) {
 	if bounds.Empty() {
 		return
@@ -313,21 +161,17 @@ func PaintShadow(gtx layout.Context, c tokens.PlatformColors, bounds image.Recta
 	}
 	r := gtx.Dp(unit.Dp(RadiusDp))
 	sunk := bounds.Add(image.Pt(0, gtx.Dp(unit.Dp(sh.Offset))))
-	// The whole drawing's extent: the sunk rectangle and the pane's own box,
-	// grown by the reach. One pixel of slack keeps the ramp's last column
-	// inside the outer contour.
+	// One pixel of slack keeps the ramp's last column inside the outer contour.
 	all := bounds.Union(sunk).Inset(-extent - 1)
 	defer clip.Outline{Path: ringPath(gtx.Ops, all, bounds, r)}.Op().Push(gtx.Ops).Pop()
 	depth.Shadow(gtx, bounds, r, sh)
 }
 
-// bezierCircle is the cubic-Bézier control-point ratio that best
-// approximates a quarter circle: 4/3·(√2−1).
+// 4/3·(√2−1): the control-point ratio that best approximates a quarter circle.
 const bezierCircle = 0.55228475
 
-// ringPath is outer with the rounded rectangle box cut out of it: the outer
-// contour wound one way and the inner the other, so the inner is a hole under
-// the non-zero winding rule Gio fills outlines by.
+// The inner contour is wound the other way from the outer, so it is a hole
+// under the non-zero winding rule Gio fills outlines by.
 func ringPath(ops *op.Ops, outer, box image.Rectangle, radius int) clip.PathSpec {
 	var p clip.Path
 	p.Begin(ops)
@@ -339,8 +183,7 @@ func ringPath(ops *op.Ops, outer, box image.Rectangle, radius int) clip.PathSpec
 	p.LineTo(f32.Pt(float32(outer.Min.X), float32(outer.Max.Y)))
 	p.Close()
 
-	// The pane's box, counter-clockwise: down the leading side, along the
-	// foot, up the trailing side and back across the top.
+	// The pane's box, counter-clockwise.
 	x0, y0 := float32(box.Min.X), float32(box.Min.Y)
 	x1, y1 := float32(box.Max.X), float32(box.Max.Y)
 	r := float32(radius)
@@ -359,18 +202,10 @@ func ringPath(ops *op.Ops, outer, box image.Rectangle, radius int) clip.PathSpec
 	return p.End()
 }
 
-// FillTrailingCorners fills the strip the pane's two trailing corners round
-// away from, in the fill of the region standing flush against that edge.
-//
-// The pane is set in from the window's leading, top and bottom edges and
-// flush with what it stands beside on the fourth, so the plane shows on
-// three sides and not on the fourth: behind a corner arc on the flush side
-// stands the region the pane abuts, not the window's surface. Without this
-// the two arcs read as nicks of plane bitten out of the boundary.
-//
-// Call it before [Layout], which paints over the whole strip but the arcs. A
-// caller that stands the pane in the open — with the surface showing on all
-// four sides, as the pattern's own stored images do — calls it not at all.
+// Behind a corner arc on the flush side stands the region the pane abuts,
+// not the window's surface; without this fill the two arcs read as nicks in
+// the boundary. Call it before [Layout]. A caller that shows the surface on
+// all four sides of the pane does not call it.
 func FillTrailingCorners(gtx layout.Context, fill color.NRGBA, bounds image.Rectangle) {
 	r := gtx.Dp(unit.Dp(RadiusDp))
 	if bounds.Empty() || r <= 0 {
@@ -380,14 +215,10 @@ func FillTrailingCorners(gtx layout.Context, fill color.NRGBA, bounds image.Rect
 	paint.FillShape(gtx.Ops, fill, clip.Rect(strip).Op())
 }
 
-// EdgeSpan answers the rows the pane's trailing edge runs straight down, in
-// the coordinates bounds is stated in: from where the top corner's arc lets
-// go to where the bottom corner's begins. A boundary control riding that
-// edge — a splitter resizing the pane — draws and takes hold over those
-// rows and no others, so its line neither crosses a rounded corner nor
-// leaves one pixel of itself out on the window's plane.
-//
-// The answer is empty where the pane is too short to have a straight run.
+// The rows are in the coordinates bounds is stated in. A splitter on that
+// edge draws and takes hold over these rows and no others, so its line neither
+// crosses a rounded corner nor leaves a pixel on the window's plane. The
+// answer is empty where the pane is too short to have a straight run.
 func EdgeSpan(gtx layout.Context, bounds image.Rectangle) (top, bottom int) {
 	r := gtx.Dp(unit.Dp(RadiusDp))
 	top, bottom = bounds.Min.Y+r, bounds.Max.Y-r
@@ -397,34 +228,23 @@ func EdgeSpan(gtx layout.Context, bounds image.Rectangle) (top, bottom int) {
 	return top, bottom
 }
 
-// SeamTop answers the toolbar band's lower edge: [BandDp] down from the
-// top of the rectangle it is asked about, or that rectangle's foot where
-// it is shallower than the band.
-//
-// It does NOT say where a seam starts. A seam between two columns runs the
-// window's full height, the toolbar included, as the platform's own
-// three-column windows draw it; the band's foot is a row a caller may want
-// for its own reasons and this is the reading of it.
+// SeamTop does not say where a seam starts: a seam between two columns runs
+// the window's full height, as the platform's own three-column windows draw it.
 func SeamTop(gtx layout.Context, bounds image.Rectangle) int {
 	top := bounds.Min.Y + gtx.Dp(unit.Dp(BandDp))
 	return min(top, bounds.Max.Y)
 }
 
-// DragSpacer is a fixed-width gap that moves the window when it is dragged.
-// A pane that owns the top of the window stands where the native title bar
-// would otherwise be, and under a full-size content treatment that strip
-// hands over no drag of its own — so the window's top edge is a handle only
-// where the pane says it is, and it may say so over its empty space alone,
-// since a move action swallows the press before any control beneath it sees
-// one.
+// Under a full-size content treatment the top strip gets no drag of its own,
+// so the window's top edge is a handle only where the pane places one. Place
+// it over empty space only: a move action takes the press before any control
+// beneath it sees it.
 func DragSpacer(w unit.Dp) layout.Widget {
 	return func(gtx layout.Context) layout.Dimensions {
 		return desktop.DragRun(gtx, gtx.Dp(w))
 	}
 }
 
-// DragFill is the strip's flexible middle: everything between the buttons
-// and the trailing controls, draggable end to end.
 func DragFill(gtx layout.Context) layout.Dimensions {
 	return desktop.DragRun(gtx, gtx.Constraints.Min.X)
 }

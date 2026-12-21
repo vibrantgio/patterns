@@ -19,8 +19,6 @@ import (
 	"github.com/vibrantgio/theme/typeset"
 )
 
-// textContent is a content that draws text in the typography of th, as an
-// application's content does.
 func textContent(th rx.Observable[theme.Theme]) rx.Observable[layout.Widget] {
 	typ := rx.SwitchMap(th, func(t theme.Theme) rx.Observable[tokens.Typography] { return t.Typography })
 	return rx.Map(typ, func(t tokens.Typography) layout.Widget {
@@ -30,7 +28,6 @@ func textContent(th rx.Observable[theme.Theme]) rx.Observable[layout.Widget] {
 	})
 }
 
-// first returns the first value of obs.
 func first[T any](t *testing.T, obs rx.Observable[T]) T {
 	t.Helper()
 	got := make(chan T, 1)
@@ -53,16 +50,12 @@ func first[T any](t *testing.T, obs rx.Observable[T]) T {
 	}
 }
 
-// shaperOf returns the shaper of the first typography of th.
 func shaperOf(t *testing.T, th rx.Observable[theme.Theme]) *text.Shaper {
 	t.Helper()
 	typ := first(t, first(t, th).Typography)
 	return typ.Shaper()
 }
 
-// Each window of the item draws with a shaper of its own, which is not the
-// shaper of the application's theme. In one window each group and each
-// theme value give the same shaper, so the window builds it once.
 func TestEachWindowHasAShaperOfItsOwn(t *testing.T) {
 	th := rx.Of(theme.Default())
 	s := New(th)
@@ -79,8 +72,6 @@ func TestEachWindowHasAShaperOfItsOwn(t *testing.T) {
 	}
 }
 
-// A window that the item opens gives its groups its own theme, with a
-// shaper that is not the main window's.
 func TestTheItemsWindowGivesItsGroupsItsTheme(t *testing.T) {
 	th := rx.Of(theme.Default())
 	given := make(chan rx.Observable[theme.Theme], 1)
@@ -107,10 +98,7 @@ func TestTheItemsWindowGivesItsGroupsItsTheme(t *testing.T) {
 	}
 }
 
-// The main window and the Settings window lay out text at one time, each
-// on its own goroutine, as two mvu windows do. The application's main
-// window and the application's group draw from one theme. The race run
-// shows a shaper that the two windows share.
+// The race run shows a shaper that the two windows share.
 func TestTwoWindowsLayOutTextAtOneTime(t *testing.T) {
 	th := rx.Of(theme.Default())
 	s := New(th, Group{Title: "General", Content: textContent})

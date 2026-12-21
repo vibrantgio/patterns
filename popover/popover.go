@@ -1,59 +1,3 @@
-// Package popover provides the Patterns Popover pattern: an anchored
-// floating surface placed adjacent to a caller-supplied anchor,
-// with a small triangular tail pointing at the anchor. Outside-
-// click dismissal and popover-vs-popover arbitration are frame state:
-// opening a second popover dismisses the first, through a plain Arbiter
-// written and read during layout on the frame goroutine. See ADR-008 and
-// arbitration.go.
-//
-// A popover floats, so its surface (and its tail) is the platform's window
-// background under the platform's measured floating shadow, with the
-// platform's separator around its edge — the hairline the platform draws
-// around a popover, which a sheet does not have. components/input's dropdown
-// menu, the same overlay class, is filled the same way.
-//
-// Popover is a callable Go function consuming a components theme
-// observable, returning a stream of layout.Widget. The source is
-// intentionally short and free of opaque configuration — copy it into
-// your own app and modify as needed.
-//
-// THE SURFACE IS PLACED IN THE AVAILABLE ROOM. The popover stands its anchor
-// in the frame its caller hands it, at [Alignment]'s edge of it, and places
-// the surface beside the anchor by the recipe every floating surface is
-// placed with, [github.com/vibrantgio/components/attachment]: inside the
-// available room [Props.AvailableRoom] reports, the surface takes the
-// opposite side when the preferred side has no room for it and the other
-// holds it whole, takes the side with more room when neither holds it, is
-// shifted inward along the other axis when it would cross the room's edge,
-// and scrolls inside itself when it is taller than the side it wins. The tail points at the anchor through all of it. Where a layout
-// set [attachment.Surfaces] on the context, the surface is recorded there and
-// placed by that layout in the room it passes, as a tooltip's is.
-//
-// With no room reported the frame is the bound across the placement's axis:
-// the surface keeps the side asked for and is shifted back inside the frame
-// where it would run off. A frame cut to the anchor's own size cannot hold
-// the surface, is not a bound, and the popover leaves such a surface where
-// the anchor puts it. Aligning the anchor is the popover's job for the same
-// reason: it is the one place the drawn anchor, the surface and the room are
-// all known, so an anchor handed here reports the shape it drew and nothing
-// wider.
-//
-// THE FLOATING SURFACE PAINTS LAST. The anchor is drawn where the caller
-// put it, but the surface, its tail and its input handler go through
-// op.Defer, so they run after every other operation in the frame. A popover
-// opened from a slot laid out early — a navigation bar's action, a table
-// header's control — would otherwise be painted over by every sibling laid
-// out after that slot, and a floating surface stands above everything
-// raised beneath it. Deferral carries the hit order with it: input
-// registered in deferred operations is topmost, so a press on the surface
-// is consumed by the surface rather than by what it covers. Deferral keeps
-// the transform and drops the clip, so the surface is no longer held by
-// whatever clipped the anchor: it is the caller's frame, not an ancestor's
-// scissor, that bounds where a popover may stand. This is the idiom a
-// floating surface in this organization is drawn with.
-//
-// Open/close is instantaneous in this package; entrance/exit transitions
-// are deferred to a later Effects-integration goal.
 package popover
 
 import (
@@ -80,7 +24,6 @@ import (
 	"github.com/vibrantgio/theme/typeset"
 )
 
-// Placement is the side of the anchor on which the popover surface sits.
 type Placement = attachment.Side
 
 const (
@@ -90,69 +33,47 @@ const (
 	Right  = attachment.Right
 )
 
-// Alignment is where across the frame the popover stands its anchor.
-//
-// It is the placement half of the frame contract: the anchor draws the
-// shape it has and this says which of the frame's edges that shape is set
-// against, so the popover knows the drawn rect exactly and can aim the tail
-// at it. An anchor that widens its own report to reach an edge instead
-// leaves the popover aiming at the middle of a box nothing was drawn in.
+// The anchor draws the shape it has, and the alignment sets that shape against
+// an edge of the frame, so the popover knows the drawn rect and aims the tail
+// at it. An anchor that widens its own report to reach an edge leaves the
+// popover aiming at the middle of a box nothing was drawn in.
 type Alignment int
 
 const (
-	// AlignCenter is the zero value: the anchor stands across the frame's
-	// middle, which is what a frame cut to the anchor's own size wants.
+	// A frame cut to the anchor's own size wants AlignCenter.
 	AlignCenter Alignment = iota
 
-	// AlignLeading stands the anchor against the frame's leading edge.
 	AlignLeading
 
-	// AlignTrailing stands the anchor against the frame's trailing edge.
 	AlignTrailing
 )
 
-// outsideMargin is how far the outside-press absorber reaches beyond the
-// caller's frame on every side. Presses land anywhere in the window and
-// every one of them outside this popover dismisses it, so the margin is
-// simply larger than any display.
+// Presses land anywhere in the window, and every one outside this popover
+// dismisses it, so the margin is larger than any display.
 const outsideMargin = unit.Dp(8192)
 
-// tailRun is the tail's span along the surface edge it stands on. Its depth
-// is not a constant: it is whatever gap the placement left between the
-// surface and the anchor, so the tail always bridges exactly.
+// The tail's depth is not a constant: it is the gap the placement left
+// between the surface and the anchor, so the tail always bridges exactly.
 const tailRun = unit.Dp(12)
 
-// strokeWidth is the surface outline's weight, and the depth the tail's fill
-// reaches back into the surface so that outline is interrupted rather than
-// drawn across the tail's base.
+// strokeWidth is also the depth the tail's fill reaches back into the
+// surface, so the outline is interrupted rather than drawn across the tail's
+// base.
 const strokeWidth = unit.Dp(1)
 
-// Props configures a Popover. Anchor must be non-nil; Content may be nil
-// (the surface renders as an empty rounded rectangle of minimum size).
-// OnDismiss is invoked when (a) a pointer.Press lands outside both the
-// anchor and surface bounds, or (b) another popover in the same Arbiter
-// takes arbitration top. Either way it is called once per dismissal, during
-// layout, and must not draw. OnDismiss may be nil.
+// Anchor must be non-nil. A nil Content draws an empty surface of minimum
+// size. OnDismiss is called when a press lands outside both the anchor and
+// the surface, or when another popover in the same Arbiter takes top. It is
+// called once per dismissal, during layout, and must not draw. OnDismiss may
+// be nil.
 type Props struct {
-	// Open emits true to show the popover and false to hide it. A nil
-	// Open is treated as a constant false (popover never opens).
-	//
-	// Use this when open-ness is model state carried on a stream. Use
-	// OpenNow instead when it is frame-scoped UI state the caller owns.
+	// A nil Open is a constant false. Use Open when open-ness is model state on a
+	// stream, and OpenNow when it is frame-scoped state the caller owns.
 	Open rx.Observable[bool]
 
-	// OpenNow reports whether the popover is open, read during layout on the
-	// frame goroutine, once per frame. Use this for open-ness that nothing
-	// outside the frame ever asks about — a per-row confirm, a context menu
-	// — held by the caller as a plain bool rather than pushed onto a bus and
-	// mirrored back.
-	//
-	// A non-nil OpenNow is the whole answer and Open is ignored. Popover then
-	// re-emits only when the theme changes, because the flag no longer needs
-	// an emission to be seen: the layout.Widget already runs every frame and reads
-	// it there. Everything downstream is unaffected — the arbitration claim
-	// and release are edges over whatever this returns, exactly as they are
-	// over Open.
+	// OpenNow is read during layout, once per frame. A non-nil OpenNow is the whole
+	// answer and Open is ignored; Popover then emits again only when the theme
+	// changes.
 	OpenNow func() bool
 
 	Anchor    layout.Widget
@@ -160,26 +81,18 @@ type Props struct {
 	Placement Placement
 	OnDismiss func(gtx layout.Context)
 
-	// Align is which edge of the frame the anchor is stood against. The
-	// zero value centres it. See [Alignment] and the package doc's frame
-	// contract.
 	Align Alignment
 
-	// AvailableRoom, if non-nil, is asked on every frame the surface is
-	// drawn for the window's reported available room: the rectangle the
-	// surface may occupy, in the coordinates the popover is laid out in. A
-	// window passes [attachment.AvailableRoom], which reports the room the
-	// window set as the layouts above moved it. When none is reported, by a
-	// nil AvailableRoom or a window that set no room, the surface is placed
-	// inside the frame: it keeps the side asked for and is shifted inside
-	// the frame across that side. Only a window that reports its room has
-	// the surface flip, scroll and stay inside the window.
+	// AvailableRoom is asked on every frame the surface is drawn, in the
+	// coordinates the popover is laid out in. A window passes
+	// [attachment.AvailableRoom]. When no room is reported, by a nil AvailableRoom
+	// or a window that set no room, the surface keeps the side asked for and is
+	// shifted inside the frame across that side. Only a reported room has the
+	// surface flip, scroll and stay inside the window.
 	AvailableRoom func(gtx layout.Context) image.Rectangle
 
-	// Arbiter is the set of popovers this one arbitrates within: opening it
-	// dismisses whichever popover of the same set was open. Give each window
-	// its own (see Arbiter). A nil Arbiter gets this popover one of its own,
-	// so it arbitrates with nobody: sharing is the explicit act.
+	// Give each window its own Arbiter. A nil Arbiter gets this popover one of its
+	// own, so it arbitrates with nobody.
 	Arbiter *Arbiter
 }
 
@@ -189,13 +102,8 @@ type resolvedTokens struct {
 	radius  tokens.RadiusScale
 }
 
-// Popover returns an rx.Observable[layout.Widget] that emits a new one
-// whenever the theme or Open state changes. State (the arbitration hold,
-// event tags) persists across emissions in the rx.Defer scope.
-//
-// With Props.OpenNow set the layout.Widget reads the flag itself, every frame,
-// and
-// the stream carries only the theme.
+// The arbitration hold and the event tags persist across emissions in the
+// rx.Defer scope. With Props.OpenNow set, the stream carries only the theme.
 func Popover(th rx.Observable[theme.Theme], props Props) rx.Observable[layout.Widget] {
 	open := props.Open
 	if open == nil || props.OpenNow != nil {
@@ -215,21 +123,16 @@ func Popover(th rx.Observable[theme.Theme], props Props) rx.Observable[layout.Wi
 		return rx.Map(inputs, func(next rx.Tuple2[resolvedTokens, bool]) layout.Widget {
 			tok, emitted := next.First, next.Second
 			return func(gtx layout.Context) layout.Dimensions {
-				// Open-ness is either the last value the stream carried or,
-				// for a caller that owns it as frame state, whatever OpenNow
-				// says on this frame. Read here and not in the Map, because
-				// the point of OpenNow is that no emission stands between
-				// the flag changing and the frame that shows it.
+				// Read here and not in the Map, because the point of OpenNow is that no
+				// emission stands between the flag changing and the frame that shows it.
 				openNow := emitted
 				if props.OpenNow != nil {
 					openNow = props.OpenNow()
 				}
-				// Arbitration is frame state. The claim and the release
-				// happen here, on the frame goroutine that will draw the
-				// result, rather than where the Open observable emitted on
-				// another one. The emitted layout.Widget is re-invoked every frame
-				// until the next emission replaces it, so both transitions
-				// are guarded by st.holds and run exactly once.
+				// The claim and the release happen on the frame goroutine that will draw the
+				// result, rather than where the Open observable emitted on another one. The
+				// emitted layout.Widget runs every frame until the next emission replaces it,
+				// so st.holds guards both transitions to run exactly once.
 				switch {
 				case openNow && !st.holds:
 					st.holds = true
@@ -239,9 +142,8 @@ func Popover(th rx.Observable[theme.Theme], props Props) rx.Observable[layout.Wi
 					st.holds = false
 					st.arb.release(st)
 				}
-				// A popover overtaken by a later claimant was dismissed at
-				// that moment; it keeps drawing until the caller's Open
-				// catches up, but it is no longer live and takes no input.
+				// A popover overtaken by a later claimant was dismissed at that moment; it
+				// keeps drawing until the caller's Open catches up, but it takes no input.
 				live := openNow && st.arb.isTop(st)
 				return drawPopover(gtx, props, tok, st, openNow, live)
 			}
@@ -249,12 +151,8 @@ func Popover(th rx.Observable[theme.Theme], props Props) rx.Observable[layout.Wi
 	})
 }
 
-// Render produces a layout.Widget for a popover with pre-resolved tokens
-// and an explicit open flag. Intended for golden-image testing and static
-// demonstrations; production code should use Popover. The returned
-// layout.Widget
-// performs no input handling: pass open=true to render the anchor +
-// floating surface, open=false to render only the anchor.
+// Golden tests and static pictures call Render; production code calls
+// Popover. The returned layout.Widget handles no input.
 func Render(
 	props Props,
 	open bool,
@@ -269,18 +167,14 @@ func Render(
 	}
 }
 
-// popoverState holds this popover's arbitration set and hold flag, the
-// dismissal callback the arbiter fires when someone else takes top, and the
-// three event tags routed by processInput. One instance is owned by each
-// Popover subscription (and by static Render invocations, where input
-// handling and arbitration are both inert). Its address is also the
+// One instance is owned by each Popover subscription, and by each static
+// Render call, where input and arbitration are inert. Its address is the
 // popover's identity inside the Arbiter.
 type popoverState struct {
 	arb     *Arbiter
 	dismiss func(gtx layout.Context)
 	holds   bool
 
-	// rows scrolls the content of a surface taller than the side it wins.
 	rows *list.State
 
 	outsideTag int
@@ -296,11 +190,6 @@ func newState(props Props) *popoverState {
 	return &popoverState{arb: arb, dismiss: props.OnDismiss, rows: list.NewState()}
 }
 
-// drawPopover stands the anchor at Align's edge of the frame, then — when
-// open — the floating surface beside it, placed in the available room by
-// [drawSurface], plus a tail seated on the anchor. When live, it also
-// registers three event tags (outside, anchor, surface) and dispatches the
-// events drained for them.
 func drawPopover(
 	gtx layout.Context,
 	props Props,
@@ -310,9 +199,8 @@ func drawPopover(
 ) layout.Dimensions {
 	frame := gtx.Constraints.Max
 
-	// 1. Record the anchor into a macro to measure its dims; stand it at
-	//    Align's edge of the frame. That rect is the DRAWN anchor — the
-	//    basis for the surface's position and for where the tail points.
+	// The recorded rect is the DRAWN anchor: the surface's position and the
+	// tail's aim both use it.
 	anchorMacro := op.Record(gtx.Ops)
 	anchorGtx := gtx
 	anchorGtx.Constraints = layout.Constraints{Max: frame}
@@ -324,12 +212,10 @@ func drawPopover(
 	anchorPos := image.Pt(alignX(props.Align, frame.X, anchorDims.Size.X), (frame.Y-anchorDims.Size.Y)/2)
 	anchorRect := image.Rectangle{Min: anchorPos, Max: anchorPos.Add(anchorDims.Size)}
 
-	// 2. Outside-press absorber. The frame is the room this popover may
-	//    use, not the window, so the absorber extends a wide margin beyond
-	//    it on every side to catch presses anywhere in the window.
-	//    Registered first so the anchor's clip tag, added after it, and the
-	//    surface's, deferred past it, both win for presses inside their own
-	//    bounds.
+	// The frame is the room this popover may use, not the window, so the
+	// outside-press absorber reaches a wide margin beyond it on every side. It is
+	// registered first so the anchor's tag, added after it, and the surface's,
+	// deferred past it, both win for presses inside their own bounds.
 	if live {
 		margin := gtx.Dp(outsideMargin)
 		outsideClip := clip.Rect{
@@ -340,9 +226,8 @@ func drawPopover(
 		outsideClip.Pop()
 	}
 
-	// 3. Anchor: anchor-absorber tag, then the recorded anchor ops at the
-	//    aligned offset. The absorber catches presses on the anchor so
-	//    they do not bubble to the outside-absorber and dismiss.
+	// The anchor's absorber catches presses on the anchor so they do not reach
+	// the outside absorber and dismiss.
 	{
 		anchorOff := op.Offset(anchorPos).Push(gtx.Ops)
 		if live {
@@ -354,10 +239,8 @@ func drawPopover(
 		anchorOff.Pop()
 	}
 
-	// 4. Surface + tail + content, only when open: drawn at once in the
-	//    available room the props report, or, where a layout set
-	//    attachment.Surfaces on the context, recorded there to be drawn in
-	//    the room that layout passes.
+	// Where a layout set attachment.Surfaces on the context, the surface is
+	// recorded there to be drawn in the room that layout passes.
 	if openNow {
 		draw := func(gtx layout.Context, room image.Rectangle) {
 			room, bounded := roomOrFrame(room, props.Placement, frame)
@@ -379,10 +262,8 @@ func drawPopover(
 	return layout.Dimensions{Size: frame}
 }
 
-// alignX is where across a frame of width frameW a shape of width shapeW
-// stands, for each Alignment. A shape wider than the frame starts at the
-// leading edge whatever the alignment says, because there is no room to
-// stand it anywhere else.
+// A shape wider than the frame starts at the leading edge whatever the
+// alignment says, because there is no room to stand it anywhere else.
 func alignX(a Alignment, frameW, shapeW int) int {
 	slack := frameW - shapeW
 	if slack <= 0 {
@@ -398,29 +279,22 @@ func alignX(a Alignment, frameW, shapeW int) int {
 	}
 }
 
-// unbounded is the extent along the placement's axis of the room a popover
-// with no room reported is placed in: far enough that no surface is kept off
-// the side asked for.
+// Far enough along the placement's axis that no surface is kept off the side
+// asked for.
 const unbounded = 1 << 20
 
-// unboundedContent is the height content is measured at inside a reported
-// room: its own height, which the surface then caps to the side it wins.
-// It is gioui.org/layout's own choice for a scrolled child's extent.
+// The height content is measured at inside a reported room. It is
+// gioui.org/layout's own choice for a scrolled child's extent.
 const unboundedContent = 1e6
 
-// unreported is the rectangle [attachment.AvailableRoom] reports where no
-// window set the available room. It bounds nothing, so a popover given it is
-// placed against its own frame instead.
+// The unreported room bounds nothing, so a popover given it is placed
+// against its own frame instead.
 var unreported = attachment.AvailableRoom(layout.Context{})
 
-// roomOrFrame is the room the surface is placed in, in the popover's own
-// coordinates, and whether a window reported it. Where none was reported it
-// is the frame across the placement's axis and unbounded along it, so the
-// surface keeps the side asked for and is held inside the frame across it.
-//
-// The room is known to be unreported by its size, not its position: a layout
-// that records surfaces and places them at an offset moves the unbounded
-// room by that offset, and the moved room still bounds nothing.
+// The room is in the popover's own coordinates. The room is known to be
+// unreported by its size, not its position: a layout that records surfaces and
+// places them at an offset moves the unbounded room by that offset, and the
+// moved room still bounds nothing.
 func roomOrFrame(room image.Rectangle, p Placement, frame image.Point) (image.Rectangle, bool) {
 	if room.Size() != unreported.Size() {
 		return room, true
@@ -431,19 +305,11 @@ func roomOrFrame(room image.Rectangle, p Placement, frame image.Point) (image.Re
 	return image.Rect(-unbounded, 0, unbounded, frame.Y), false
 }
 
-// drawSurface lays out the content and draws the floating surface, its tail
-// and the content beside anchor inside room, recorded and handed to op.Defer
-// so they paint and hit-test above every sibling the window lays out after
-// this popover's slot (see the package doc). The surface absorbs presses;
-// the tail is a triangular path bridging the gap to the anchor, drawn in the
-// surface fill colour and carrying the surface's own edge around it. It
-// floats: the window background under the platform's shadow, inside the
-// platform's separator.
-//
-// The content is measured at half the frame. Inside a reported room it is
-// measured at its own height and no wider than the room holds, and a surface
-// taller than the side it wins is capped to that side's length, its content
-// scrolling in a viewport with the platform's scroll bar.
+// The surface goes through op.Defer, so it paints above every sibling the
+// window lays out after this popover's slot, and its input is topmost, so a
+// press on the surface does not reach what it covers. Deferral keeps the
+// transform and drops the clip, so the caller's frame, not an ancestor's clip,
+// bounds where a popover may stand.
 func drawSurface(
 	gtx layout.Context,
 	props Props,
@@ -468,11 +334,6 @@ func drawSurface(
 	}
 	contentMax := image.Pt(frame.X/2, frame.Y/2)
 	if bounded {
-		// Across the room the content is no wider than the room less the
-		// padding and a standing scroll bar's lane, and beside the anchor no
-		// wider than the wider of the two sides. Down the room it is measured
-		// at its own height: a surface taller than the side it wins is capped
-		// below and its content scrolls.
 		wide := room.Dx()
 		if !preferred.Vertical() {
 			wide = max(attachment.SideRoom(anchor, preferred, gap, room), attachment.SideRoom(anchor, preferred.Opposite(), gap, room))
@@ -480,8 +341,6 @@ func drawSurface(
 		contentMax = image.Pt(max(min(frame.X/2, wide-2*pad-lane), 0), unboundedContent)
 	}
 	contentMacro := op.Record(gtx.Ops)
-	// The content is laid out on the surface, which is painted in the window
-	// background.
 	contentGtx := typeset.WithFill(gtx, tok.color.WindowBackground)
 	contentGtx.Constraints = layout.Constraints{Max: contentMax}
 	var contentDims layout.Dimensions
@@ -496,10 +355,8 @@ func drawSurface(
 
 	side := attachment.TakeSide(anchor, size, preferred, gap, room)
 
-	// A surface taller than the side it wins is capped to that side's
-	// length, above or below the anchor, or to the room's height beside it,
-	// and its content scrolls inside it. A standing scroll bar takes a lane
-	// of its own, so the surface is that much wider.
+	// A standing scroll bar takes a lane of its own, so the surface is that much
+	// wider.
 	limit := room.Dy()
 	if side.Vertical() {
 		limit = attachment.SideRoom(anchor, side, gap, room)
@@ -514,8 +371,6 @@ func drawSurface(
 
 	floating := op.Record(gtx.Ops)
 	fill := tok.color.WindowBackground
-	// The edge is the platform's separator laid over the fill it circles,
-	// and the tail's own edge is that same line for the same reason.
 	edge := vgcolor.Flatten(tok.color.Separator, fill)
 	stroke := float32(gtx.Dp(strokeWidth))
 	surfOff := op.Offset(surfaceRect.Min).Push(gtx.Ops)
@@ -552,18 +407,9 @@ func drawSurface(
 	op.Defer(gtx.Ops, floating.Stop())
 }
 
-// drawTail paints the tail bridging the gap between the surface and the
-// anchor, with its tip on the anchor. Its base stands on the surface edge
-// facing the anchor and its depth is that gap, so the tail meets both and
-// floats over neither. Its centre is the DRAWN anchor's midline, held back
-// from the surface's rounded corners by the radius so the base always
-// stands on the flat run of the edge.
-//
-// The fill reaches one stroke back into the surface, covering the outline
-// under the base; the two slanted sides are then stroked in the same colour.
-// The surface's edge therefore runs into the tail and out again rather than
-// being drawn straight through it. Coordinates are frame-absolute (no
-// transform is on the stack when this is called).
+// The tail's centre is held back from the surface's rounded corners by the
+// radius, so the base always stands on the flat run of the edge. Coordinates
+// are frame-absolute: no transform is on the stack when this is called.
 func drawTail(gtx layout.Context, anchor, surface image.Rectangle, p attachment.Side, run, radius int, fill, edge color.NRGBA, stroke float32) {
 	var (
 		depth     int
@@ -625,9 +471,6 @@ func drawTail(gtx layout.Context, anchor, surface image.Rectangle, p attachment.
 	paint.FillShape(gtx.Ops, edge, clip.Stroke{Path: sides.End(), Width: stroke}.Op())
 }
 
-// processInput drains the press events for this frame: anchor- and
-// surface-tag presses are absorbed silently; outside-tag presses invoke
-// OnDismiss.
 func processInput(gtx layout.Context, props Props, st *popoverState) {
 	for {
 		if _, ok := gtx.Event(pointer.Filter{Target: &st.anchorTag, Kinds: pointer.Press}); !ok {
@@ -650,17 +493,12 @@ func processInput(gtx layout.Context, props Props, st *popoverState) {
 	}
 }
 
-// fire invokes cb when cb is non-nil. Centralised so OnDismiss is never
-// called against a nil pointer.
 func fire(gtx layout.Context, cb func(gtx layout.Context)) {
 	if cb != nil {
 		cb(gtx)
 	}
 }
 
-// castShadow paints the platform's floating shadow under a surface: the
-// measured colour and coverage handed to effects/depth, which carries them out
-// over the reach the same captures measure.
 func castShadow(gtx layout.Context, bounds image.Rectangle, radius int, c tokens.PlatformColors) {
 	depth.Shadow(gtx, bounds, radius, c.FloatingShadow)
 }

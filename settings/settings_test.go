@@ -18,20 +18,17 @@ import (
 	"github.com/vibrantgio/theme/tokens"
 )
 
-// rowOf returns a content that is as tall as height, in dp.
 func rowOf(height unit.Dp) layout.Widget {
 	return func(gtx layout.Context) layout.Dimensions {
 		return layout.Dimensions{Size: image.Pt(gtx.Constraints.Max.X, gtx.Dp(height))}
 	}
 }
 
-// fixed returns a content that gives obs in each window's theme.
 func fixed(obs rx.Observable[layout.Widget]) func(rx.Observable[theme.Theme]) rx.Observable[layout.Widget] {
 	return func(rx.Observable[theme.Theme]) rx.Observable[layout.Widget] { return obs }
 }
 
-// testLook is the look of the default theme, with a shaper that gives the
-// same text on each machine.
+// The shaper gives the same text on each machine.
 func testLook() look {
 	typ := tokens.DefaultTypography
 	return look{
@@ -60,9 +57,6 @@ func drawnHeight(t *testing.T, s *Settings, scale float32, contents ...layout.Wi
 	return got
 }
 
-// The window is as tall as its groups: the margins, each group's padding
-// and content, and the gap between two groups. The window's present height
-// does not limit the height it asks for.
 func TestTheWindowIsAsTallAsItsGroups(t *testing.T) {
 	s := New(rx.Of(theme.Default()), Group{Content: fixed(rx.Of[layout.Widget](nil))}, Group{Content: fixed(rx.Of[layout.Widget](nil))})
 	margin, pad := int32(tokens.Spacing.S5), int32(tokens.Spacing.S4)
@@ -85,22 +79,16 @@ func TestTheWindowIsAsTallAsItsGroups(t *testing.T) {
 	}
 }
 
-// sizeFunc records the size requests of a window's layer.
 type sizeFunc func(width, height unit.Dp)
 
 func (f sizeFunc) FixSize(width, height unit.Dp) { f(width, height) }
 
-// A window's layer asks for a new size only when its groups need a new
-// height. A second window asks for the size of its own groups, and takes
-// no height from the first.
 func TestEachWindowAsksForTheSizeOfItsOwnGroups(t *testing.T) {
 	contents := make(chan chan layout.Widget, 2)
 	s := New(rx.Of(theme.Default()), Group{Content: func(rx.Observable[theme.Theme]) rx.Observable[layout.Widget] {
 		return rx.Recv(<-contents)
 	}})
-	// open subscribes the layer as a window's Render does. frame gives the
-	// group a content of row dp, draws the layer's value twice and returns
-	// each height that the window's layout asked for.
+	// open subscribes the layer as a window's Render does.
 	open := func() (frame func(row unit.Dp) []unit.Dp, stop func()) {
 		content := make(chan layout.Widget, 1)
 		contents <- content
@@ -153,7 +141,6 @@ func TestEachWindowAsksForTheSizeOfItsOwnGroups(t *testing.T) {
 	}
 }
 
-// The item opens one window, and a second use opens no second window.
 func TestTheItemOpensOneWindow(t *testing.T) {
 	s := New(rx.Of(theme.Default()))
 	opened := make(chan *mvu.Window, 4)
@@ -185,8 +172,6 @@ func TestTheItemOpensOneWindow(t *testing.T) {
 	close(closeIt)
 }
 
-// The relay takes each message at once while nothing reads the stream, and
-// the stream then gives every message once, in order.
 func TestTheStreamHoldsEveryMessageInOrder(t *testing.T) {
 	s := New(rx.Of(theme.Default()))
 	const n = 1000
@@ -226,8 +211,6 @@ func TestTheStreamHoldsEveryMessageInOrder(t *testing.T) {
 	}
 }
 
-// A message that is an error reaches the loop as a message and does not
-// end the stream.
 func TestAnErrorMessageDoesNotEndTheStream(t *testing.T) {
 	s := New(rx.Of(theme.Default()))
 	got := make(chan mvu.Message, 2)
@@ -260,8 +243,6 @@ type errMessage struct{}
 
 func (errMessage) Error() string { return "a message that is an error" }
 
-// A content that fills its constraints makes the window as tall as the
-// limit, and no taller.
 func TestAContentThatFillsItsConstraintsStopsAtTheLimit(t *testing.T) {
 	fill := func(gtx layout.Context) layout.Dimensions { return layout.Dimensions{Size: gtx.Constraints.Max} }
 	s := New(rx.Of(theme.Default()), Group{Content: fixed(rx.Of[layout.Widget](fill))}, Group{Content: fixed(rx.Of[layout.Widget](fill))})
@@ -272,7 +253,6 @@ func TestAContentThatFillsItsConstraintsStopsAtTheLimit(t *testing.T) {
 	}
 }
 
-// New refuses a group with no Content.
 func TestNewRefusesAGroupWithNoContent(t *testing.T) {
 	defer func() {
 		if recover() == nil {

@@ -17,9 +17,8 @@ import (
 	"github.com/vibrantgio/theme/typeset"
 )
 
-// resolved returns the first layout.Widget of the window's own layer for s, in
-// the theme th, with a sizer that records the height that the layer asks
-// for.
+// The sizer records the height that the layer asks for, in place of a
+// window.
 func resolved(t *testing.T, s *Settings, th theme.Theme) (layout.Widget, *unit.Dp) {
 	t.Helper()
 	s.theme = rx.Of(th)
@@ -31,8 +30,6 @@ func resolved(t *testing.T, s *Settings, th theme.Theme) (layout.Widget, *unit.D
 	return w, asked
 }
 
-// A group's content stands on the window's fill: the window's own layout
-// gives the fill to each group's content, with no fill set by the test.
 func TestAGroupsContentStandsOnTheWindowsFill(t *testing.T) {
 	for _, p := range []tokens.PlatformColors{tokens.PlatformLight, tokens.PlatformDark} {
 		var got []any
@@ -63,9 +60,6 @@ func TestAGroupsContentStandsOnTheWindowsFill(t *testing.T) {
 	}
 }
 
-// Goldens of the whole Settings window with the text size's group, in
-// light and in dark, drawn through the window's own layout: the hairline
-// group, its padding and the row. The window is as tall as the layer asks.
 func TestSettingsWindowWithTheTextSizeGolden(t *testing.T) {
 	for _, c := range []struct {
 		name string

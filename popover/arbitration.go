@@ -2,52 +2,28 @@ package popover
 
 import "gioui.org/layout"
 
-// Arbiter is the "only one popover open at a time" rule shared by a set
-// of popovers. It is a plain value — no mutex, no atomics, no observable —
-// because every write and every read happens during layout, on the single
-// goroutine Gio runs a frame on. The hazard a synchronised bus guards
-// against cannot arise here, so there is nothing for a guard to buy.
+// Arbiter is a plain value with no lock, because every write and every read
+// happens during layout, on the one goroutine Gio runs a frame on. Popovers
+// arbitrate only with the popovers that share their Arbiter. One Arbiter per
+// window is the only scope a lock-free value is safe at, so the package keeps
+// no state for a second window to reach. Two popovers that both have no
+// Arbiter stay open together.
 //
-// # The arbiter is the scope
-//
-// Popovers that share an Arbiter arbitrate with one another and with nobody
-// else. A window is one layout.Widget tree laid out by one goroutine, so one
-// Arbiter per window is both the correct scope for "which popover is open"
-// and the only scope a lock-free value is safe at. Create one in the window's
-// composition root and hand it to every popover in that window's tree.
-//
-// A Props with no Arbiter gets one of its own and therefore arbitrates with
-// nobody: there is no package-level state for a second window to reach, so
-// sharing is something a caller does on purpose or not at all. Two popovers
-// that both forget an Arbiter stay open together — a cosmetic fault anyone
-// can see, which is the trade this makes against a race nobody can.
-//
-// # Arbitration is an event, not a poll
-//
-// Claiming top dismisses the popover that held it, there and then, from
-// inside the claimant's own layout pass. The incumbent is not left to notice
-// on some later frame that it lost, so the dismissal does not depend on which
-// of the two the layout.Widget tree reaches first. What does still depend on tree
-// order is one frame of the incumbent's *input* registration: an incumbent
-// laid out before the claimant has already registered its absorbers for that
-// frame and goes inert on the next one. Nothing is painted from that (live
-// gates event.Op registration, not drawing), and the claimant's absorbers are
-// registered later and therefore sit on top, so the stale pair costs no
-// pixels and swallows no press.
+// Claiming top dismisses the incumbent from inside the claimant's own layout
+// pass. An incumbent laid out before the claimant keeps its input
+// registration for that one frame; the claimant's absorbers are registered
+// later and are on top, so the stale pair takes no press.
 type Arbiter struct {
-	// top is the popover currently holding arbitration top, or nil. The
-	// state pointer is the identity: it is unique per subscription for as
-	// long as anything can reference it.
+	// top is nil when no popover holds top. The state pointer is the identity: it
+	// is unique per subscription for as long as anything can reference it.
 	top *popoverState
 }
 
-// NewArbiter returns an empty arbitration set. Create one per window and
-// hand it to every popover in that window's tree.
+// Create one per window and hand it to every popover in that window's tree.
 func NewArbiter() *Arbiter { return new(Arbiter) }
 
-// claim makes st the top popover and dismisses the previous holder in this
-// same frame. top is reassigned before the callback runs, so an OnDismiss
-// that reaches back into release cannot clear the claim it was told about.
+// top is reassigned before the callback runs, so an OnDismiss that reaches
+// back into release cannot clear the claim it was told about.
 func (a *Arbiter) claim(gtx layout.Context, st *popoverState) {
 	prev := a.top
 	a.top = st
@@ -56,14 +32,12 @@ func (a *Arbiter) claim(gtx layout.Context, st *popoverState) {
 	}
 }
 
-// release drops st's hold on top. A popover that was already overtaken does
-// not hold top and releasing is then a no-op, which is what keeps a closing
-// straggler from evicting the popover that replaced it.
+// A popover that was already overtaken does not hold top, so its release
+// does nothing and cannot evict the popover that replaced it.
 func (a *Arbiter) release(st *popoverState) {
 	if a.top == st {
 		a.top = nil
 	}
 }
 
-// isTop reports whether st currently holds arbitration top.
 func (a *Arbiter) isTop(st *popoverState) bool { return a.top == st }

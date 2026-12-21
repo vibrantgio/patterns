@@ -19,33 +19,27 @@ import (
 
 const (
 	// The frame must be tall enough that the shared CTA row is not clipped
-	// when every card stretches to the tallest tier — the recommended Team
-	// with four feature lines plus the Popular chip.
+	// when every tier stretches to the tallest tier: the recommended Team with
+	// four feature lines plus the Popular badge.
 	frameW, frameH = 720, 400
-	// scene leaves an S5-equivalent margin around the pricing row so
-	// the row's outer cards retain breathing room from the frame edge.
+	// An S5-equivalent margin keeps the row's outer tiers off the frame edge.
 	marginPx = 20
 )
 
 var (
 	frameSize = image.Pt(frameW, frameH)
-	// Sharp corner radius keeps the goldens deterministic — anti-aliased
-	// rounded corners and the card radii both vary
-	// slightly between GPU contexts, breaking pixel-exact diffs.
+	// Anti-aliased rounded corners and the card radii vary slightly between GPU
+	// contexts, breaking pixel-exact diffs.
 	sharpRadius = tokens.RadiusScale{}
 )
 
-// defaultShaper returns the shaper every golden here draws with: the default
-// typography's faces pinned, system fonts off, so the stored images are the
-// same on every machine. A golden test pins its faces with
-// DeterministicShaper; application code takes the fallback Shaper.
+// The default typography's faces are pinned and system fonts are off, so the
+// stored images are the same on every machine.
 func defaultShaper(t *testing.T) *text.Shaper {
 	t.Helper()
 	return tokens.DefaultTypography.DeterministicShaper()
 }
 
-// scene renders w into a frame-sized constraint over a flat background
-// with a uniform margin so the outer cards do not touch the frame edge.
 func scene(w layout.Widget, bgColor color.NRGBA) layout.Widget {
 	return func(gtx layout.Context) layout.Dimensions {
 		paint.FillShape(gtx.Ops, bgColor, clip.Rect{Max: gtx.Constraints.Max}.Op())
@@ -53,10 +47,10 @@ func scene(w layout.Widget, bgColor color.NRGBA) layout.Widget {
 	}
 }
 
-// tierSpec is one tier's text. Latin text in Roboto rasterises identically
-// on every machine with the faces pinned and DeterministicShaper in use.
-// ASCII only — no symbol reaches a stored image, and the leading checkmark
-// on each feature is a clip path the package draws itself, not a symbol.
+// Latin text in Roboto rasterises identically on every machine with the
+// faces pinned and DeterministicShaper in use. ASCII only: no symbol reaches a
+// stored image, and the leading checkmark on each feature is a clip path the
+// package draws itself.
 type tierSpec struct {
 	name     string
 	price    string
@@ -64,18 +58,15 @@ type tierSpec struct {
 	features []string
 }
 
-// tierSpecs are the three tiers in document order, so a three-up row reads as
-// three distinct cards rather than three copies. The feature lines are short:
-// a card in a three-up 720 px row is about 220 px wide, and each line is
-// MaxLines:1 beside a checkmark, so a longer one would be ellipsized rather
-// than wrapped.
+// The feature lines are short: a tier in a three-up 720 px row is about
+// 220 px wide, and each line is MaxLines:1 beside a checkmark, so a longer one
+// would be ellipsized rather than wrapped.
 var tierSpecs = [3]tierSpec{
 	{"Starter", "$0", "/mo", []string{"One project", "Community help"}},
 	{"Team", "$29", "/mo", []string{"Ten projects", "Email support", "Shared tokens", "Audit log"}},
 	{"Studio", "$99", "/mo", []string{"Unlimited work", "Priority support", "Custom ramps"}},
 }
 
-// tier returns the i'th tier, optionally the recommended one.
 func tier(i int, recommended bool) pricing.Tier {
 	spec := tierSpecs[i]
 	return pricing.Tier{
@@ -88,14 +79,10 @@ func tier(i int, recommended bool) pricing.Tier {
 	}
 }
 
-// threeTiers returns the full row, with the middle tier recommended when
-// asked: that tier becomes a card and is drawn with the "Popular" badge on its name
-// row, while the other two stay groups.
 func threeTiers(recommendMiddle bool) []pricing.Tier {
 	return []pricing.Tier{tier(0, false), tier(1, recommendMiddle), tier(2, false)}
 }
 
-// TestPricingGolden records or diffs the four Measurable goldens.
 func TestPricingGolden(t *testing.T) {
 	shaper := defaultShaper(t)
 	// The row stands on the content, and a group tier takes that surface's
@@ -129,9 +116,6 @@ func TestPricingGolden(t *testing.T) {
 	}
 }
 
-// TestPricingRecommendedDiffers confirms the Recommended flag changes the
-// rendered output. Two three-tier rows are rendered with the middle tier
-// flipped; the resulting images must differ.
 func TestPricingRecommendedDiffers(t *testing.T) {
 	shaper := defaultShaper(t)
 	bg := tokens.PlatformLight.ControlBackground
@@ -146,10 +130,6 @@ func TestPricingRecommendedDiffers(t *testing.T) {
 	}
 }
 
-// TestRecommendedTierIsACardAndTheRestAreGroups holds the ruling in pixels:
-// the recommended tier is a card, so its interior is the platform's box;
-// every other tier is a group, so its interior is the content's own fill,
-// byte for byte.
 func TestRecommendedTierIsACardAndTheRestAreGroups(t *testing.T) {
 	shaper := defaultShaper(t)
 	for _, sc := range []struct {
@@ -193,8 +173,6 @@ func TestRecommendedTierIsACardAndTheRestAreGroups(t *testing.T) {
 	}
 }
 
-// TestPricingLightDarkDiffer confirms that swapping the colour token set
-// changes the rendered output.
 func TestPricingLightDarkDiffer(t *testing.T) {
 	shaper := defaultShaper(t)
 	bg := color.NRGBA{R: 128, G: 128, B: 128, A: 255}
@@ -210,10 +188,6 @@ func TestPricingLightDarkDiffer(t *testing.T) {
 	}
 }
 
-// TestPricingUnevenFeaturesMatchTallest holds the invariant that a row
-// whose tiers have 1, 4 and 2 feature lines is as tall as a row of three
-// copies of the 4-line tier. The short cards stretch; they do not set the
-// height.
 func TestPricingUnevenFeaturesMatchTallest(t *testing.T) {
 	shaper := defaultShaper(t)
 	cta := &pricing.CTA{Title: "Go"}

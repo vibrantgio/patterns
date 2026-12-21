@@ -1,32 +1,3 @@
-// Package pricing provides the Patterns Pricing pattern: a row of tier
-// groups with one tier optionally recommended, suitable for a marketing
-// landing or onboarding screen.
-//
-// A row of tiers is the page dividing itself, so a tier is a group: a
-// hairline at the content's own level around what the tier holds, taking
-// the content's fill. The one tier that must stand apart from the row is
-// the recommended one, and that is a card: raised one step on the content,
-// drawn with the "Popular" badge in its header. The recommendation is the
-// raise's work and the badge's word — never a role-coloured edge, which a
-// group does not have and a card is never given.
-//
-// Pricing is a callable Go function consuming a components theme observable,
-// returning a stream of layout.Widget. The source is intentionally short and free of
-// opaque configuration — copy it into your own app and modify as needed.
-//
-// Layout: each Tier renders with an S5 inset. Tiers sit in an equal-width,
-// equal-height horizontal row separated by an S4 gutter. A first pass
-// measures the tallest tier; a second pass stretches every tier to that
-// height. Name, price and bullets stay at the top; the CTA sits on the
-// bottom inset, not flush under the last bullet. Each tier contains — top
-// to bottom — the tier name in title typography (the recommended tier puts
-// its badge on that same row, trailing), a price / cadence pair in display
-// typography with the cadence muted, a vertical feature list with a leading
-// checkmark symbol rendered from a clip.Path, and a footer CTA button
-// reusing components/button's filled visual.
-//
-// No responsive breakpoint to stack tiers vertically is provided —
-// adopting this pattern at narrow widths is left to the caller.
 package pricing
 
 import (
@@ -58,54 +29,37 @@ import (
 	"github.com/vibrantgio/theme/typeset"
 )
 
-// CTA describes a per-tier call-to-action. Title populates the button
-// title and seeds the accessibility name; OnClick fires on activation.
+// Title is the button's title and seeds its accessibility name.
 type CTA struct {
 	Title   string
 	OnClick func(gtx layout.Context)
 }
 
-// Tier describes a single pricing card.
 type Tier struct {
-	// Name is the tier's title, rendered in title typography.
 	Name string
 
-	// Price is the prominent monetary string (e.g., "$29").
 	Price string
 
-	// Cadence is the muted suffix following Price (e.g., "/mo").
 	Cadence string
 
-	// Features is the vertical bullet list rendered under the price row.
-	// Each entry gets a leading checkmark symbol.
+	// Each entry is drawn with a leading checkmark.
 	Features []string
 
-	// CTA is the footer call-to-action button. May be nil to omit.
+	// A nil CTA omits the button.
 	CTA *CTA
 
-	// Recommended marks the one tier that stands apart from the row: it is
-	// drawn as a card, raised a step on the content the other tiers divide,
-	// and is drawn with a "Popular" badge on the name row, trailing.
+	// The recommended tier is drawn as a card, raised a step on the content the
+	// other tiers divide, with a "Popular" badge on its name row.
 	Recommended bool
 }
 
-// Props configures a Pricing row.
 type Props struct {
-	// Tiers is the ordered list of tier cards. Length 0 renders an empty
-	// row; length 1 renders a single full-width card.
+	// Length 0 renders an empty row; length 1 renders a single full-width tier.
 	Tiers []Tier
 
-	// Shaper is an explicit per-instance override of the text shaper. Leave
-	// it nil in normal use: the pricing row then shapes its tier text with
-	// the theme's shaper (Typography.Shaper()), which is built once for the
-	// process and shared by every component reading that typography — the
-	// cache lives behind the Typography value, so it survives the copy this
-	// component's map function makes of it. Set it only when this instance
-	// must shape with a different shaper than the theme provides.
-	//
-	// A shaper is not safe to use from two goroutines; Gio lays every
-	// layout.Widget out on the one goroutine that runs the event loop,
-	// which is what makes sharing it correct. See theme/tokens.Typography.Shaper.
+	// Leave Shaper nil to shape with the theme's shaper. A shaper is not safe to
+	// use from two goroutines; Gio lays every layout.Widget out on the one
+	// goroutine that runs the event loop, which is what makes sharing it correct.
 	Shaper *text.Shaper
 }
 
@@ -113,25 +67,18 @@ type resolvedTokens struct {
 	color    tokens.PlatformColors
 	spacing  tokens.SpacingScale
 	radius   tokens.RadiusScale
-	popular  tokens.TextStyle // the badge type role the "Popular" title is set in, at the density
-	name     tokens.TextStyle // the Title2 role (tier name)
-	price    tokens.TextStyle // the Title1 role (price)
-	body     tokens.TextStyle // the Callout role (cadence suffix, features)
-	ctaTitle tokens.TextStyle // the SystemFont role (CTA title)
-	density  tokens.Density   // CTA control height and inner padding
-	shaper   *text.Shaper     // the theme's shaper; nil in the Render path
+	popular  tokens.TextStyle // the badge's role, at the density
+	name     tokens.TextStyle
+	price    tokens.TextStyle
+	body     tokens.TextStyle // the cadence suffix and the features
+	ctaTitle tokens.TextStyle
+	density  tokens.Density // the CTA's height and inner padding
+	shaper   *text.Shaper   // nil in the Render path
 }
 
-// Pricing returns an rx.Observable[layout.Widget] that emits a new one
-// whenever any consumed theme token changes. CTA click state
-// survives across emissions: one widget.Clickable per tier is allocated
-// once per subscription inside the rx.Defer scope.
+// CTA click state survives across emissions: one widget.Clickable per tier is
+// allocated once per subscription inside the rx.Defer scope.
 func Pricing(th rx.Observable[theme.Theme], props Props) rx.Observable[layout.Widget] {
-	// Flatten the nested theme observables into a concrete snapshot. The
-	// typography emission supplies the badge/Title2/Title1/
-	// Callout/SystemFont text styles and the theme's cached shaper — the
-	// theme owns the typeface; the density sizes the CTA and picks the
-	// badge's own type role.
 	resolved := rx.SwitchMap(th, func(t theme.Theme) rx.Observable[resolvedTokens] {
 		return rx.Map(
 			rx.CombineLatest5(t.Platform, t.Spacing, t.Radius, t.Typography, t.Density),
@@ -157,8 +104,6 @@ func Pricing(th rx.Observable[theme.Theme], props Props) rx.Observable[layout.Wi
 		clicks := make([]widget.Clickable, len(props.Tiers))
 
 		return rx.Map(resolved, func(tok resolvedTokens) layout.Widget {
-			// Props.Shaper is an explicit override; the theme's shaper is
-			// the default.
 			shaper := props.Shaper
 			if shaper == nil {
 				shaper = tok.shaper
@@ -176,22 +121,12 @@ func Pricing(th rx.Observable[theme.Theme], props Props) rx.Observable[layout.Wi
 	})
 }
 
-// Render produces a layout.Widget for a pricing row with pre-resolved
-// tokens. Intended for golden-image testing and static demonstrations;
-// production code should use Pricing, which reads both of the parameters
-// below off the theme. No event work is performed: the CTAs render as
-// inert visuals.
+// Golden tests and static pictures call Render; production code calls
+// Pricing. The CTAs render as inert visuals.
 //
-// typo supplies the five roles the row draws — the badge role at d for the
-// "Popular" mark, Title2 for the tier name, Title1 for the
-// price, Callout for the cadence suffix and feature lines, SystemFont
-// for the CTA title — whole, so typeface, weight and line height reach
-// the shaper exactly as they do on the live path. A pattern that spends
-// more than one role takes the whole tokens.Typography rather than a
-// role's tokens.TextStyle each: the roles it picks stay its own business,
-// as they are on the live path. d is the density the CTA button draws at.
-// Pass tokens.DefaultTypography and tokens.Comfortable for the default
-// desktop look.
+// A pattern that uses more than one role takes the whole tokens.Typography
+// rather than a role's tokens.TextStyle each: the roles it picks stay its own
+// business, as they are on the live path.
 func Render(
 	shaper *text.Shaper,
 	props Props,
@@ -227,11 +162,9 @@ func drawPricing(
 	if len(props.Tiers) == 0 {
 		return layout.Dimensions{}
 	}
-	// Measure each card's natural height, then draw again with every
-	// card's Min.Y set to that max so they share a floor. The Flex
-	// row's own Size.Y is Constrained to the incoming Min and cannot
-	// be the source of that max — an Exact frame would stretch every
-	// card to the window.
+	// The Flex row's own Size.Y is constrained to the incoming Min and cannot be
+	// the source of the tallest tier's height: an Exact frame would stretch every
+	// tier to the window.
 	rec := op.Record(gtx.Ops)
 	_, maxH := layoutTiers(gtx, shaper, props, tok, clicks, 0)
 	rec.Stop()
@@ -256,9 +189,8 @@ func layoutTiers(
 		}
 		i := i
 		children = append(children, layout.Flexed(1, func(gtx layout.Context) layout.Dimensions {
-			// Flex forwards the parent's cross-axis Min. An Exact
-			// frame would stretch every card to the window; drop
-			// that Min, then apply the shared height we measured.
+			// Flex forwards the parent's cross-axis Min, and an Exact frame would
+			// stretch every tier to the window.
 			if minCardH > 0 {
 				gtx.Constraints.Min.Y = minCardH
 				if gtx.Constraints.Max.Y < minCardH {
@@ -281,11 +213,8 @@ func layoutTiers(
 	return layout.Flex{Axis: layout.Horizontal, Alignment: layout.Start}.Layout(gtx, children...), maxH
 }
 
-// tierFill is the surface a tier's content is read against and flattened
-// onto: the platform's box for the recommended card, and the content's own
-// fill for a group, which takes the surface it is in. Every colour a tier
-// lays over its own fill asks here, so what a tier paints and what is read
-// on it cannot drift apart.
+// Every colour a tier lays over its own fill asks here, so what a tier paints
+// and what is read on it cannot drift apart.
 func tierFill(c tokens.PlatformColors, tier Tier) color.NRGBA {
 	if tier.Recommended {
 		return c.CardFill
@@ -293,9 +222,6 @@ func tierFill(c tokens.PlatformColors, tier Tier) color.NRGBA {
 	return c.ControlBackground
 }
 
-// drawTier draws a single tier to its allocated width, with content height
-// matching the inner stack plus S5 padding on all sides: a group's hairline
-// for an ordinary tier, a card's raise for the recommended one.
 func drawTier(
 	gtx layout.Context,
 	shaper *text.Shaper,
@@ -307,8 +233,6 @@ func drawTier(
 	width := gtx.Constraints.Max.X
 	minH := gtx.Constraints.Min.Y
 
-	// The tier's text is flattened onto the tier's fill, so it is told that
-	// fill as the one it stands on.
 	inner := typeset.WithFill(gtx, tierFill(tok.color, tier))
 	inner.Constraints.Min = image.Point{}
 	inner.Constraints.Max.X = max(0, width-2*pad)
@@ -343,9 +267,6 @@ func drawTier(
 	return layout.Dimensions{Size: image.Pt(width, height)}
 }
 
-// drawTierContent stacks name, price and bullets at the top. When the
-// card is stretched to the row's shared height the CTA sits on the
-// bottom inset; the S3 gap above it is the minimum, not the only, space.
 func drawTierContent(
 	gtx layout.Context,
 	shaper *text.Shaper,
@@ -367,10 +288,8 @@ func drawTierContent(
 	if tier.CTA == nil || gtx.Constraints.Min.Y <= 0 {
 		return spacedCol(gtx, top, gap)
 	}
-	// Stretching: last item is the CTA. Keep it on the floor; the
-	// items above stay at the top. The S3 above the CTA is the
-	// minimum gap, already in spacedCol's last slot — pull the CTA
-	// out and put the extra space above that gap.
+	// The S3 above the CTA is the minimum gap, already in spacedCol's last slot,
+	// so the extra space goes above that gap.
 	head, cta := top[:len(top)-1], top[len(top)-1]
 	return layout.Flex{Axis: layout.Vertical}.Layout(gtx,
 		layout.Rigid(func(gtx layout.Context) layout.Dimensions {
@@ -398,16 +317,10 @@ func spacedCol(gtx layout.Context, ws []layout.Widget, gap float32) layout.Dimen
 	return pllayout.Col(gtx, spaced...)
 }
 
-// nameRowWidget is the tier's first row: the tier name leading. On the
-// recommended tier the Popular badge sits on the same line, trailing at the
-// inset's right edge.
-//
-// Aligned on the baseline rather than the middle. The two are set in
-// different roles — Title2 and the badge's label role — so their boxes
-// are different heights around different faces, and centring the boxes puts
-// the two runs of type on two lines that are three pixels apart. Baseline
-// alignment is what "on the same line" means for text, and the badge reports
-// its title's baseline so that it can be asked.
+// Aligned on the baseline rather than the middle: Title2 and the badge's
+// label role have boxes of different heights around different faces, and
+// centring the boxes puts the two runs of text three pixels apart. The badge
+// reports its title's baseline so that it can be asked.
 func nameRowWidget(shaper *text.Shaper, tier Tier, tok resolvedTokens) layout.Widget {
 	name := tierNameWidget(shaper, tier.Name, tier, tok)
 	if !tier.Recommended {
@@ -426,29 +339,20 @@ func nameRowWidget(shaper *text.Shaper, tier Tier, tok resolvedTokens) layout.Wi
 	}
 }
 
-// popularBadgeWidget renders "Popular" as a Neutral badge: the developer's
-// word about the tier, which is the only word a card carries. No status,
-// because the card's own raise is what recommends the tier — a badge
-// indicating Success on top of it would say it twice, in a vocabulary that
-// means something else.
+// No status, because the card's own raise is what recommends the tier: a
+// badge indicating Success on top of it would say it twice, in a vocabulary
+// that means something else.
 func popularBadgeWidget(shaper *text.Shaper, tier Tier, tok resolvedTokens) layout.Widget {
-	// The badge stands on the tier's own fill, not on the page: on the
-	// recommended tier that is the card's box.
 	return badge.Render(shaper, "Popular", nil, badge.Neutral, tok.color, tok.spacing,
 		tok.radius, tok.popular, badge.RenderState{Surface: tierFill(tok.color, tier)})
 }
 
-// tierNameWidget renders the tier name in the Title2 role in
-// Text. A zero style weight (the legacy Render path synthesizes
-// size-only styles) falls back to SemiBold.
 func tierNameWidget(shaper *text.Shaper, name string, tier Tier, tok resolvedTokens) layout.Widget {
 	return textWidget(shaper, name, vgcolor.Flatten(tok.color.Label, tierFill(tok.color, tier)), tok.name, font.SemiBold)
 }
 
-// priceRowWidget renders the price (Title1, the platform's label)
-// followed by the cadence (Callout, its secondary label) in a horizontal
-// row with an S1 gap. Cross-axis Alignment.End approximates baseline
-// alignment for the prominent price next to its smaller cadence suffix.
+// Cross-axis Alignment.End approximates baseline alignment for the price
+// next to its smaller cadence suffix.
 func priceRowWidget(shaper *text.Shaper, price, cadence string, tier Tier, tok resolvedTokens) layout.Widget {
 	fill := tierFill(tok.color, tier)
 	return func(gtx layout.Context) layout.Dimensions {
@@ -462,9 +366,6 @@ func priceRowWidget(shaper *text.Shaper, price, cadence string, tier Tier, tok r
 	}
 }
 
-// featureRowWidget renders a single feature bullet: an accent checkmark
-// symbol followed by the feature's own text in Callout, the platform's
-// label, joined by an S2 gap and centred vertically.
 func featureRowWidget(shaper *text.Shaper, feature string, tier Tier, tok resolvedTokens) layout.Widget {
 	return func(gtx layout.Context) layout.Dimensions {
 		return layout.Flex{Axis: layout.Horizontal, Alignment: layout.Middle}.Layout(gtx,
@@ -475,9 +376,6 @@ func featureRowWidget(shaper *text.Shaper, feature string, tier Tier, tok resolv
 	}
 }
 
-// checkmarkWidget paints a small check ("✓") inside an S4 box using a
-// clip.Path, in [checkForeground] against the tier's own fill. The path is a
-// two-segment polyline traced over the box; the stroke width is 2 dp.
 func checkmarkWidget(tier Tier, tok resolvedTokens) layout.Widget {
 	return func(gtx layout.Context) layout.Dimensions {
 		box := gtx.Dp(unit.Dp(tok.spacing.S4))
@@ -489,9 +387,9 @@ func checkmarkWidget(tier Tier, tok resolvedTokens) layout.Widget {
 		path.MoveTo(f32.Pt(s*0.2, s*0.55))
 		path.LineTo(f32.Pt(s*0.45, s*0.8))
 		path.LineTo(f32.Pt(s*0.8, s*0.25))
-		// A checkmark carries meaning by itself, so it is the platform's
-		// accent — the colour the platform marks an affirmative with — and
-		// not a tint of the tier's fill.
+		// A checkmark carries meaning by itself, so it is the platform's accent, the
+		// colour the platform marks an affirmative with, and not a tint of the tier's
+		// fill.
 		paint.FillShape(gtx.Ops, tok.color.ControlAccent, clip.Stroke{
 			Path:  path.End(),
 			Width: stroke,
@@ -500,10 +398,6 @@ func checkmarkWidget(tier Tier, tok resolvedTokens) layout.Widget {
 	}
 }
 
-// ctaWidget renders the per-tier CTA as a components/button filled visual,
-// wrapped in widget.Clickable when a click target is provided. The
-// button fills the card's inner width (components/button's intrinsic
-// "fill Max.X" sizing), giving the typical full-width pricing CTA.
 func ctaWidget(shaper *text.Shaper, cta *CTA, tier Tier, tok resolvedTokens, click *widget.Clickable) layout.Widget {
 	rendered := button.Render(shaper, cta.Title, tok.color, tok.spacing, tok.radius, tok.ctaTitle, tok.density,
 		button.RenderState{Surface: tierFill(tok.color, tier)})
@@ -521,12 +415,8 @@ func ctaWidget(shaper *text.Shaper, cta *CTA, tier Tier, tok resolvedTokens, cli
 	}
 }
 
-// textWidget renders a single line of text in the supplied colour and text
-// style, through theme/typeset so the role's line height is the height
-// of the line box. Empty text collapses to zero dimensions so adjacent
-// section gaps are the only vertical contribution. A zero style weight
-// (the legacy Render path synthesizes size-only styles) falls back to
-// fallbackWeight.
+// Empty text collapses to zero dimensions so adjacent section gaps are the
+// only vertical contribution.
 func textWidget(shaper *text.Shaper, txt string, fg color.NRGBA, style tokens.TextStyle, fallbackWeight font.Weight) layout.Widget {
 	return func(gtx layout.Context) layout.Dimensions {
 		if txt == "" {

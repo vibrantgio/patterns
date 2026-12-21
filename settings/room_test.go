@@ -22,11 +22,10 @@ import (
 	"github.com/vibrantgio/theme/tokens"
 )
 
-// beyond is the band of the capture around the window. The capture is larger
-// than the window, so a surface that the window clips shows where it lands.
+// The capture is larger than the window, so a surface that the window clips
+// shows where it lands.
 const beyond = 300
 
-// opened is one picker in the Settings window, closed and then open.
 type opened struct {
 	window image.Rectangle
 	closed *image.RGBA
@@ -36,10 +35,7 @@ type opened struct {
 	scroll func(p image.Point, dy float32) *image.RGBA
 }
 
-// openPicker lays out a Settings window with a tall group and, at the foot,
-// a titled group that holds a picker with n options and the first one
-// selected. It captures the window closed, clicks the trigger, and captures
-// it open. The capture puts the window at (beyond, beyond).
+// The capture puts the window at (beyond, beyond).
 func openPicker(t *testing.T, n int, p tokens.PlatformColors) opened {
 	t.Helper()
 	options := make([]string, n)
@@ -120,22 +116,19 @@ func changed(a, b *image.RGBA, edge func(color.RGBA) bool) image.Rectangle {
 	return box
 }
 
-// distances gives the distance from r to the left, top, right and bottom
-// edges of win. A negative distance is the part of r outside win.
+// A negative distance is the part of r outside win.
 func distances(r, win image.Rectangle) [4]int {
 	return [4]int{r.Min.X - win.Min.X, r.Min.Y - win.Min.Y, win.Max.X - r.Max.X, win.Max.Y - r.Max.Y}
 }
 
 // DERIVED: a picker in a group at the foot of the Settings window opens fully
-// inside the window, through the window's own layout. The attachment puts the
-// surface on the side that has room, and a list taller than the window
-// scrolls inside itself. The test finds the rectangle of the surface without
-// its shadow by its edge: the colours give the edge magenta. The group's
-// hairline is magenta too, but it is the same closed and open, so the
-// comparison of the two captures leaves it out. The colours give the shadow
-// no coverage. A second capture with the platform's shadow finds where the
-// shadow is. No measured inset from the
-// window's edge exists, so the test asserts none.
+// inside the window, through the window's own layout. The test finds the
+// rectangle of the surface without its shadow by its edge: the colours give
+// the edge magenta. The group's hairline is magenta too, but it is the same
+// closed and open, so the comparison of the two captures leaves it out. The
+// colours give the shadow no coverage. A second capture with the platform's
+// shadow finds where the shadow is. The inset of a floating surface from the
+// window's edge is UNMEASURED, so the test asserts none.
 func TestAPickerAtTheFootOfTheWindowOpensInsideIt(t *testing.T) {
 	edge := color.NRGBA{R: 0xff, B: 0xff, A: 0xff}
 	plain := tokens.PlatformLight

@@ -59,8 +59,7 @@ const (
 // How long the child waits for one input's frame or one change.
 const sliderAction = 5 * time.Second
 
-// sliderInput is one input that a frame of the Settings window queues on
-// the test's router: a pointer event at x, in dp, or a key press.
+// A sliderInput is a pointer event at x, in dp, or a key press.
 type sliderInput struct {
 	kind pointer.Kind
 	x    int32
@@ -73,18 +72,12 @@ func clickAt(x int32) []sliderInput {
 
 var leftArrow = sliderInput{key: key.NameLeftArrow}
 
-// sliderChild opens a real main window and, through the application's
-// update, the real Settings window with the text size's group. The loop
-// merges the Settings window's messages and has the two cases that an
-// application writes. The update takes a slider's Message only while it
-// has taken fewer than the scenario allows, so the scenario holds the
-// Messages and lets them go one by one.
-//
-// The child queues Gio pointer and key events on the slider, in a frame of
-// the real Settings window, through an input.Router of the test's own. The
-// press gives the slider the router's focus. The knob's place shows in the
-// text size of the next Message that the slider sends, so each scenario
-// ends with the text sizes that the update took.
+// The update takes a slider's Message only while it has taken fewer than the
+// scenario allows, so the scenario holds the Messages and lets them go one by
+// one. The child queues Gio pointer and key events through an input.Router of
+// the test's own; the press gives the slider the router's focus. The knob's
+// place shows in the text size of the next Message that the slider sends, so
+// each scenario ends with the text sizes that the update took.
 func sliderChild(scenario string) int {
 	fail := func(format string, args ...any) int {
 		fmt.Printf(format+"\n", args...)
@@ -227,8 +220,6 @@ func sliderChild(scenario string) int {
 		await(sliderAction, func() bool { return frames.Load() > before })
 		time.Sleep(300 * time.Millisecond)
 	}
-	// step lets the update take one more of the slider's Messages, and
-	// waits until the stream gives want.
 	step := func(want tokens.TextSize) int {
 		n := allowed.Add(1)
 		if !await(sliderAction, func() bool { return taken.Load() == n && tokens.TextSize(latest.Load()) == want }) {
@@ -237,8 +228,6 @@ func sliderChild(scenario string) int {
 		}
 		return windowChildPassed
 	}
-	// steps checks the text size after each further Message of the
-	// slider, and then that the update took total Messages in all.
 	steps := func(total int, want ...tokens.TextSize) int {
 		for _, w := range want {
 			if r := step(w); r != windowChildPassed {
@@ -259,8 +248,6 @@ func sliderChild(scenario string) int {
 
 	switch scenario {
 	case sliderDrag:
-		// A drag from the low end to the high end, and then a left arrow,
-		// while the update holds every Message.
 		for _, in := range []sliderInput{
 			{kind: pointer.Press, x: sliderLowX},
 			{kind: pointer.Move, x: sliderMidX},
@@ -275,8 +262,6 @@ func sliderChild(scenario string) int {
 		return steps(4, at(0), mid, at(last), at(last-1))
 
 	case sliderClicks:
-		// Five clicks while the update holds. The update takes each
-		// Message, in order, and the main window draws the last.
 		for _, x := range []int32{sliderLowX, sliderMidX, sliderLowX, sliderMidX, sliderHighX} {
 			if !act(clickAt(x)...) {
 				return fail("the Settings window drew no frame for the click at %d while the update holds", x)
@@ -295,11 +280,9 @@ func sliderChild(scenario string) int {
 		return windowChildPassed
 
 	case sliderArrows:
-		// The State keeps the largest text size, so the new slider's knob
-		// starts at the high end. A click on the knob gives the slider the
-		// focus and sends no Message. Two left arrows while the update holds
-		// give two steps. After the update takes the first, a third arrow
-		// steps from the second.
+		// The State keeps the largest text size, so the new slider's knob starts at
+		// the high end. A click on the knob gives the slider the focus and sends no
+		// Message.
 		if !act(clickAt(sliderHighX)...) || !act(leftArrow) || !act(leftArrow) {
 			return fail("the Settings window drew no frame for an input while the update holds")
 		}
@@ -314,10 +297,6 @@ func sliderChild(scenario string) int {
 		return steps(3, at(last-2), at(last-3))
 
 	case sliderMenu:
-		// A click at the high end, and the menu's Actual Size after it,
-		// while the update holds. The text size ends at the menu item's.
-		// After that a right arrow steps from the text size, not from the
-		// click.
 		if !act(clickAt(sliderHighX)...) {
 			return fail("the Settings window drew no frame for the click")
 		}
@@ -338,8 +317,6 @@ func sliderChild(scenario string) int {
 	return fail("no slider scenario %q", scenario)
 }
 
-// runSliderChild runs the slider scenario in a child process, with a kept
-// text size when kept is not nil, and fails t unless the child passes.
 func runSliderChild(t *testing.T, scenario string, kept *tokens.TextSize) {
 	t.Helper()
 	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Minute)
@@ -372,33 +349,23 @@ func runSliderChild(t *testing.T, scenario string, kept *tokens.TextSize) {
 	t.Fatalf("the child exited %d, want %d", exit.ExitCode(), windowChildPassed)
 }
 
-// During a drag the slider's Messages follow the pointer while the update
-// holds them, and a left arrow after the drag steps from the high end, not
-// from the text size. The update takes each Message once, in order.
-//
-// The test does not cover AppKit's delivery of native pointer and key
-// events, or the focus that a native click gives: the events and the focus
-// go through the test's own router. A stand-in channel gives the menu
-// items' Messages in place of the menu bar.
+// The test does not cover AppKit's delivery of native pointer and key events,
+// or the focus that a native click gives: the events and the focus go through
+// the test's own router. A stand-in channel gives the menu items' Messages in
+// place of the menu bar.
 func TestTheSettingsSliderKeepsItsPlaceDuringADrag(t *testing.T) {
 	runSliderChild(t, sliderDrag, nil)
 }
 
-// Five clicks while the update holds reach the update as five Messages, in
-// order, and the main window draws the last click's text size.
 func TestEverySliderMessageReachesTheUpdate(t *testing.T) {
 	runSliderChild(t, sliderClicks, nil)
 }
 
-// Two left arrows before the update give two steps, and a third arrow
-// after the update took only the first steps from the second.
 func TestTwoArrowKeysBeforeTheUpdateGiveTwoSteps(t *testing.T) {
 	largest := tokens.TextSizeLargest
 	runSliderChild(t, sliderArrows, &largest)
 }
 
-// A menu item's Message after the slider's sets the text size last, and
-// the next step of the slider goes from the menu item's text size.
 func TestAMenuItemAfterTheSliderSetsTheTextSizeLast(t *testing.T) {
 	runSliderChild(t, sliderMenu, nil)
 }

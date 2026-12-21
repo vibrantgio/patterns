@@ -25,9 +25,8 @@ var (
 	bandGreen  = color.NRGBA{R: 40, G: 160, B: 40, A: 255}
 )
 
-// bands is content w wide and two bands of h tall: red above green. Like a
-// column, it reports no more height than its constraints allow, so content
-// measured at less than its own height cannot be scrolled to its end.
+// Like a column, bands reports no more height than its constraints allow, so
+// content measured at less than its own height cannot be scrolled to its end.
 func bands(w, h int) layout.Widget {
 	return func(gtx layout.Context) layout.Dimensions {
 		paint.FillShape(gtx.Ops, bandRed, clip.Rect{Max: image.Pt(w, h)}.Op())
@@ -36,9 +35,8 @@ func bands(w, h int) layout.Widget {
 	}
 }
 
-// atY lays w out in a frame of size at y inside the scene, as a window's
-// layout places a row: the popover is handed the room the window set, moved
-// into the frame's coordinates.
+// atY places w as a window's layout places a row: the popover is handed the
+// room the window set, moved into the frame's coordinates.
 func atY(w layout.Widget, y int, size image.Point) layout.Widget {
 	return func(gtx layout.Context) layout.Dimensions {
 		st := op.Offset(image.Pt(0, y)).Push(gtx.Ops)
@@ -50,7 +48,6 @@ func atY(w layout.Widget, y int, size image.Point) layout.Widget {
 	}
 }
 
-// rowsIn reports the first and last row of column x painted in c.
 func rowsIn(img *image.RGBA, x int, c color.NRGBA) (lo, hi int, ok bool) {
 	b := img.Bounds()
 	for y := b.Min.Y; y < b.Max.Y; y++ {
@@ -66,11 +63,6 @@ func rowsIn(img *image.RGBA, x int, c color.NRGBA) (lo, hi int, ok bool) {
 	return lo, hi, ok
 }
 
-// TestAPopoverWithNoRoomBelowTakesTheSideAbove places a popover that prefers
-// the side below in a frame at the foot of the window. The room below the
-// anchor cannot hold the surface and the room above holds it whole, so the
-// surface is drawn whole above the anchor, and the tail's tip is on the
-// anchor's top edge at its midline.
 func TestAPopoverWithNoRoomBelowTakesTheSideAbove(t *testing.T) {
 	const top = 180
 	frame := image.Pt(frameW, frameH-top)
@@ -92,7 +84,6 @@ func TestAPopoverWithNoRoomBelowTakesTheSideAbove(t *testing.T) {
 	if _, hi, ok := rowsIn(img, frameW/2, anchorBlue); !ok || hi != anchorTop+27 {
 		t.Fatalf("anchor ends at row %d (found %v), want %d", hi, ok, anchorTop+27)
 	}
-	// The content is drawn whole, both bands, above the anchor.
 	redLo, _, okR := rowsIn(img, frameW/2, bandRed)
 	_, greenHi, okG := rowsIn(img, frameW/2, bandGreen)
 	if !okR || !okG {
@@ -104,12 +95,9 @@ func TestAPopoverWithNoRoomBelowTakesTheSideAbove(t *testing.T) {
 	if greenHi >= anchorTop {
 		t.Errorf("content ends at row %d, not above the anchor at %d", greenHi, anchorTop)
 	}
-	// Nothing of the surface is below the anchor.
 	if _, _, ok := fillRun(img, anchorTop+28+12, tokens.PlatformLight.WindowBackground); ok {
 		t.Errorf("surface fill found below the anchor")
 	}
-	// The tail's tip is drawn on the row above the anchor's top edge, at the
-	// anchor's midline.
 	lo, hi, ok := drawnRun(img, anchorTop-1, frameW/2-40, frameW/2+40)
 	if !ok {
 		t.Fatalf("no tail drawn on the row above the anchor")
@@ -119,10 +107,6 @@ func TestAPopoverWithNoRoomBelowTakesTheSideAbove(t *testing.T) {
 	}
 }
 
-// TestAPopoverTallerThanBothSidesScrollsInsideItself places a popover whose
-// content is taller than the room above and below the anchor. The surface is
-// capped to the side it wins and ends on the room's edge, the content beyond
-// it is not drawn, and a scroll over the surface brings the rest into view.
 func TestAPopoverTallerThanBothSidesScrollsInsideItself(t *testing.T) {
 	room := image.Rect(0, 0, frameW, 200)
 	props := popover.Props{
@@ -155,7 +139,6 @@ func TestAPopoverTallerThanBothSidesScrollsInsideItself(t *testing.T) {
 		t.Fatalf("content's top band not drawn below the anchor (row %d, found %v)", redLo, ok)
 	}
 
-	// Scroll over the surface: the lower band comes into view.
 	r := new(gioinput.Router)
 	ops := new(op.Ops)
 	driveFrame(frame(w), ops, r, frameSize)
@@ -175,11 +158,8 @@ func TestAPopoverTallerThanBothSidesScrollsInsideItself(t *testing.T) {
 	}
 }
 
-// TestAPopoverInAPlacingFlexChildIsPlacedInTheWindowsRoom lays a popover out
-// in the second child of a flex that places its children's floating surfaces,
-// under a window that set the available room. The popover reports no room of
-// its own: its surface is recorded and placed by the flex in the window's
-// room, so with no room below the anchor it takes the side above.
+// The popover reports no room of its own: the flex records its surface and
+// places it in the window's room.
 func TestAPopoverInAPlacingFlexChildIsPlacedInTheWindowsRoom(t *testing.T) {
 	const top = 180
 	props := popover.Props{
@@ -207,12 +187,8 @@ func TestAPopoverInAPlacingFlexChildIsPlacedInTheWindowsRoom(t *testing.T) {
 	}
 }
 
-// TestAPopoverInAWindowReportingNoRoomIsKeptInsideTheFrame passes
-// attachment.AvailableRoom in a window that set no available room, so the
-// room it reports bounds nothing. The surface is then placed against the
-// frame as a popover with no AvailableRoom is: centred on an anchor at the
-// frame's trailing edge it would run past that edge, and it is shifted back
-// to end on it.
+// attachment.AvailableRoom in a window that set no available room reports a
+// room that bounds nothing.
 func TestAPopoverInAWindowReportingNoRoomIsKeptInsideTheFrame(t *testing.T) {
 	colors := tokens.PlatformLight
 	props := popover.Props{
@@ -237,12 +213,8 @@ func TestAPopoverInAWindowReportingNoRoomIsKeptInsideTheFrame(t *testing.T) {
 	}
 }
 
-// TestAPopoverRecordedTwoLayoutsDeepInAWindowReportingNoRoomIsKeptInsideTheFrame
-// records the popover's surface in a layout that places its child at an
-// offset, inside another layout that places the surfaces, in a window that
-// set no available room. The room handed down is the unbounded one moved by
-// that offset, which still bounds nothing, so the surface is placed against
-// the frame and ends on its trailing edge.
+// The room handed down is the unbounded one moved by the inner layout's
+// offset, which still bounds nothing.
 func TestAPopoverRecordedTwoLayoutsDeepInAWindowReportingNoRoomIsKeptInsideTheFrame(t *testing.T) {
 	colors := tokens.PlatformLight
 	props := popover.Props{

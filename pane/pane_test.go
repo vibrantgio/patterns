@@ -18,9 +18,8 @@ import (
 	"github.com/vibrantgio/theme/tokens"
 )
 
-// The window the goldens draw: wide enough that the pane is a column
-// beside a document rather than half the window, deep enough that both of
-// the pane's ends are visible with the backdrop showing past them.
+// Wide enough that the pane is a column beside a document rather than half
+// the window, and deep enough that the backdrop shows past both of its ends.
 const (
 	windowW = 420
 	windowH = 260
@@ -29,9 +28,8 @@ const (
 
 var windowSize = image.Pt(windowW, windowH)
 
-// themeCases are the two schemes every derivation here is checked in.
-// Nothing in this package names a scheme, so a rule that held in one and
-// not the other would be a rule that is not derived.
+// Nothing in this package names a scheme, so a rule that held in one and not
+// the other would be a rule that is not derived.
 var themeCases = []struct {
 	name   string
 	colors tokens.PlatformColors
@@ -40,9 +38,8 @@ var themeCases = []struct {
 	{"dark", tokens.PlatformDark},
 }
 
-// ctx is a bare layout context at one pixel per dp, which is what the
-// geometry assertions below read: at that scale a dp and a pixel are the
-// same number, so the arithmetic under test is visible in the numbers.
+// At one pixel per dp a dp and a pixel are the same number, so the arithmetic
+// under test is visible in the numbers.
 func ctx(ops *op.Ops, size image.Point) layout.Context {
 	gtx := layout.Context{Ops: ops}
 	gtx.Metric.PxPerDp = 1
@@ -58,12 +55,8 @@ func scene(w layout.Widget, bg color.NRGBA) layout.Widget {
 	}
 }
 
-// TestBoundsStandsInsideTheWindow reads the whole of the pane's geometry:
-// one margin in from the window's leading, top and bottom edges, the
-// asked-for width, and the content flush against it on the fourth side.
 // MEASURED, voicememos-multi-folder-2026-09-18.png: the pane at x 64-283,
-// y 46-786 in a window at x 56-1031, y 38-794 — eight pixels of the
-// window's own plane on three sides and none on the fourth.
+// y 46-786 in a window at x 56-1031, y 38-794.
 func TestBoundsStandsInsideTheWindow(t *testing.T) {
 	var ops op.Ops
 	gtx := ctx(&ops, windowSize)
@@ -74,19 +67,12 @@ func TestBoundsStandsInsideTheWindow(t *testing.T) {
 	}
 }
 
-// TestHiddenTakesNoWidth is the whole of the hidden contract: there is no
-// collapsed rail to reason about, no residual column, and no flag for the
-// caller to read beside the rectangle. The pane is simply not there, and
-// what stood beside it starts at the window's own edge.
 func TestHiddenTakesNoWidth(t *testing.T) {
 	var ops op.Ops
 	gtx := ctx(&ops, windowSize)
 	if got := pane.Bounds(gtx, windowSize, paneW, true); !got.Empty() {
 		t.Errorf("hidden, the pane occupies %v; it takes no width at all", got)
 	}
-	// And nothing is drawn for it either, so a caller that leans on Layout
-	// rather than on the rectangle gets the same answer: no edge, no fill,
-	// and the contents never run.
 	col := tokens.PlatformLight
 	backdrop := col.WindowBackground
 	w := func(gtx layout.Context) layout.Dimensions {
@@ -107,9 +93,6 @@ func TestHiddenTakesNoWidth(t *testing.T) {
 	}
 }
 
-// TestBoundsNeverTakesMoreThanHalfTheWindow: a narrow window owes its
-// document a readable column before it owes the pane its width, and a
-// window with no room to set anything into gets no pane at all.
 func TestBoundsNeverTakesMoreThanHalfTheWindow(t *testing.T) {
 	var ops op.Ops
 	narrow := image.Pt(200, windowH)
@@ -133,12 +116,6 @@ func TestBoundsNeverTakesMoreThanHalfTheWindow(t *testing.T) {
 	}
 }
 
-// TestStripHoldsTheWindowButtons pins the strip's arithmetic against the
-// run it is cut for. The buttons are measured from the window's own glass
-// and the strip from the pane's top edge, which is one margin inside that
-// glass, so the strip must reach past both of the buttons' edges and its
-// middle line must BE their centre line — that is what puts a control
-// standing in the strip level with them.
 func TestStripHoldsTheWindowButtons(t *testing.T) {
 	buttonsTop := pane.ButtonInsetDp - pane.MarginDp
 	buttonsBottom := buttonsTop + desktop.WindowButtonDiameter
@@ -152,10 +129,8 @@ func TestStripHoldsTheWindowButtons(t *testing.T) {
 	if mid := pane.MarginDp + pane.StripDp/2; unit.Dp(mid) != pane.Buttons.Center {
 		t.Errorf("the strip's middle line is y=%d in the window and the buttons' is y=%v; a control centred in the strip would sit off their line", mid, pane.Buttons.Center)
 	}
-	// The band the window's other columns carry is the deeper number, and
-	// the pane's own top edge sits one margin inside it: MEASURED, the
-	// band runs 52 in voicememos-multi-folder-2026-09-18.png and the pane
-	// starts at row 8 of it.
+	// MEASURED: the band runs 52 in voicememos-multi-folder-2026-09-18.png and
+	// the pane starts at row 8 of it.
 	if got, want := pane.MarginDp+pane.StripDp+pane.MarginDp, pane.BandDp; got != want {
 		t.Errorf("the pane's strip with a margin either side measures %d and the band %d; the pane's top edge does not sit inside the band", got, want)
 	}
@@ -164,10 +139,6 @@ func TestStripHoldsTheWindowButtons(t *testing.T) {
 	}
 }
 
-// TestRimAndShadowAreThePlatformsNames pins the pane's two boundaries to
-// the platform's measured materials rather than to a coverage solved
-// against the fill: the rim is opaque in both appearances, so nothing is
-// flattened, and the shadow is one peak the drawing spreads.
 func TestRimAndShadowAreThePlatformsNames(t *testing.T) {
 	for _, tc := range themeCases {
 		t.Run(tc.name, func(t *testing.T) {
@@ -184,8 +155,6 @@ func TestRimAndShadowAreThePlatformsNames(t *testing.T) {
 	}
 }
 
-// TestSurfaceIsTheChromeMaterial: a pane is chrome, so it is drawn in the
-// platform's chrome material in both appearances.
 func TestSurfaceIsTheChromeMaterial(t *testing.T) {
 	for _, tc := range themeCases {
 		t.Run(tc.name, func(t *testing.T) {
@@ -196,11 +165,6 @@ func TestSurfaceIsTheChromeMaterial(t *testing.T) {
 	}
 }
 
-// TestThePaneDrawsARimOnEverySideAndNoSeam reads a drawn pane: one pixel
-// of the platform's rim down every one of its four edges, the chrome
-// material one pixel inside each of them, the window's plane darkened by
-// the pane's shadow outside them, and nowhere a separator line — an inset
-// object needs no seam, and the band is crossed by nothing.
 func TestThePaneDrawsARimOnEverySideAndNoSeam(t *testing.T) {
 	for _, tc := range themeCases {
 		t.Run(tc.name, func(t *testing.T) {
@@ -216,10 +180,7 @@ func TestThePaneDrawsARimOnEverySideAndNoSeam(t *testing.T) {
 			rim, fill := pane.RimColor(tc.colors), pane.Surface(tc.colors)
 			seam := vgcolor.Flatten(tc.colors.Separator, fill)
 
-			// Mid-run on each edge, clear of the corners' arcs: the rim, and
-			// the fill one pixel inside it. The band's own rows are read
-			// among them, because the pane is one object from its top edge
-			// to its foot and the band crosses nothing.
+			// Mid-run on each edge, clear of the corners' arcs.
 			midY := (bounds.Min.Y + bounds.Max.Y) / 2
 			midX := (bounds.Min.X + bounds.Max.X) / 2
 			for _, probe := range []struct {
@@ -244,18 +205,13 @@ func TestThePaneDrawsARimOnEverySideAndNoSeam(t *testing.T) {
 				}
 			}
 
-			// Outside the pane stands the window's own surface, and the
-			// shadow the pane casts on it: the column beside its leading
-			// rim is not the bare plane. It is not told apart from the fill
-			// here, because in the dark appearance the platform's chrome
-			// material and its shadowed plane are two of 255 apart — which
-			// is why the boundary is the rim and not a step of fill.
+			// The shadowed plane is not told apart from the fill here, because in the
+			// dark appearance the platform's chrome material and its shadowed plane are
+			// two of 255 apart.
 			outside := img.RGBAAt(bounds.Min.X-1, midY)
 			if sameColor(outside, plane) {
 				t.Errorf("the column beside the pane's leading rim draws the bare surface %v; the pane casts a shadow on it", plane)
 			}
-			// Far from the pane the surface recovers: past the reach there is
-			// no shadow left to see.
 			far := img.RGBAAt(bounds.Max.X+2*int(pane.Shadow(tc.colors).Reach), midY)
 			if !sameColor(far, plane) {
 				t.Errorf("twice the shadow's reach past the pane the window draws %v, want its bare surface %v", far, plane)
@@ -264,8 +220,8 @@ func TestThePaneDrawsARimOnEverySideAndNoSeam(t *testing.T) {
 	}
 }
 
-// sameColor compares two colours with one step of slack per channel, which
-// is what a rounded fill's straight runs come back as.
+// One step of slack per channel, because a rounded fill's straight runs come
+// back that way.
 func sameColor(got color.RGBA, want color.NRGBA) bool {
 	d := func(a, b uint8) int {
 		if a > b {
@@ -276,15 +232,11 @@ func sameColor(got color.RGBA, want color.NRGBA) bool {
 	return d(got.R, want.R) <= 1 && d(got.G, want.G) <= 1 && d(got.B, want.B) <= 1
 }
 
-// TestPaneGolden stores the pattern's own picture in both schemes: the
-// inset rounded pane with its rim and the shadow it casts, the window's
-// own plane showing around it, and a column standing inside it.
 func TestPaneGolden(t *testing.T) {
 	contents := func(c color.NRGBA) layout.Widget {
 		return func(gtx layout.Context) layout.Dimensions {
-			// A block standing in the pane's body, below the strip: proof
-			// the contents are handed the pane's own size and clipped to
-			// its inside rather than to its boundary.
+			// A block in the pane's body shows that the contents get the pane's own size
+			// and are clipped to its inside.
 			defer op.Offset(image.Pt(0, pane.StripDp)).Push(gtx.Ops).Pop()
 			size := image.Pt(gtx.Constraints.Max.X, gtx.Constraints.Max.Y-pane.StripDp)
 			paint.FillShape(gtx.Ops, c, clip.Rect{Max: size}.Op())
