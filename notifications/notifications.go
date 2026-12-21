@@ -1,46 +1,3 @@
-// Package notifications provides the notifications pattern: the
-// position-anchored column that receives the application's notifications,
-// places them, stacks them against each other, times them, and presents each
-// one as a toast (components/toast). A notification is raised by message,
-// never drawn in place: layout code calls [Notify], which lands a [Requested]
-// on the frame's ops queue, the application's Update reduces it onto a
-// [Queue] it holds in its model, and [Column] renders that queue through
-// Props.Notifications. Each notification leaves after its Lifetime, which is
-// a second message ([Expired], carried by the [Expire] command), fading out
-// via effects/tween over a trailing fade window resolved from the theme's
-// motion scale (Theme.Motion's DurSlow stop).
-//
-//	// in the application's Update
-//	case notifications.Requested:
-//	    q, n := model.notes.Add(m)
-//	    model.notes = q
-//	    return model, notifications.Expire(n.ID, n.Lifetime)
-//	case notifications.Expired:
-//	    model.notes = model.notes.Remove(m.ID)
-//
-//	// in the application's composition root
-//	notifications.Column(th, notifications.Props{
-//	    Position:      notifications.TopRight,
-//	    Notifications: rx.Map(modelObs, func(m Model) []notifications.Notification { return m.notes.Items() }),
-//	})
-//
-// The queue is model state, so a notification is reproducible from a message
-// log, assertable through Update without a frame, and visible in any model
-// dump. What stays on the frame goroutine is the alpha: the fade is derived
-// from Notification.At and gtx.Now during layout and belongs to nobody but
-// the frame, while the *disappearance* is the model's.
-//
-// Column is a callable Go function consuming a components theme observable,
-// returning a stream of layout.Widget. The source is intentionally short
-// and free of opaque configuration — copy it into your own app and modify
-// as needed.
-//
-// The pattern owns the queue, the placement and the timing, not the
-// presentation: the toast's fill, its message and its leading edge are
-// components/toast's. What the column adds under each toast is the
-// platform's floating shadow, because only the placement knows where the
-// surface landed — and a shadow is what says the surface floats and can
-// leave.
 package notifications
 
 import (
@@ -61,9 +18,8 @@ import (
 	"github.com/vibrantgio/theme/tokens"
 )
 
-// Position is where in the frame the column anchors: one of the four
-// corners, or the midpoint of the bottom edge. The newest notification
-// renders nearest the anchored edge; older ones sit further from it.
+// The newest notification renders nearest the anchored edge; older ones sit
+// further from it.
 type Position int
 
 const (
@@ -71,38 +27,22 @@ const (
 	BottomRight
 	TopLeft
 	BottomLeft
-	// BottomCenter anchors the column to the middle of the bottom edge:
-	// the column is centred between the frame's side edges, the newest
-	// toast sits one edge margin above the bottom, and older ones stack
-	// upward from it. It is where a transient confirmation belongs — the
-	// reader is looking at what they just acted on, not at a corner — and
-	// it takes the same edge margin, gap and fade as the corners do.
-	//
-	// It is last in the enum because the four corners' values are what
-	// callers have compiled against; a centred anchor is an addition, not
+	// BottomCenter is last in the enum because the four corners' values are
+	// what callers have compiled against; a centred anchor is an addition, not
 	// a renumbering.
 	BottomCenter
 )
 
-// DefaultLifetime is the auto-dismiss duration Queue.Add applies to a
-// Requested that names none.
+// Queue.Add applies it to a Requested that names no Lifetime.
 const DefaultLifetime = 4 * time.Second
 
-// The trailing slice of Lifetime during which a toast tweens its alpha
-// from 1.0 to 0.0 resolves from the theme's motion scale: Theme.Motion's
-// DurSlow stop (400 ms). Short enough that the dismiss feels
-// snappy but long enough that the fade is perceptible at 60 fps. It
-// reaches the frame path as resolvedTokens.fade.
-
-// Notification is one queued message the column presents. It is model
-// state: Queue.Add builds it from a Requested and nothing mutates it
+// Model state: Queue.Add builds it from a Requested and nothing mutates it
 // afterwards.
 //
-// At is the instant the notification was raised — gtx.Now inside a frame,
-// time.Now elsewhere — and it is what the fade is measured from. A zero At
-// disables fading for that notification (the Render path, and any
-// Notification built by hand): it paints fully opaque until something
-// removes it from the queue.
+// At is gtx.Now inside a frame and time.Now elsewhere, and the fade is
+// measured from it. A zero At disables fading for that notification (the
+// Render path, and any Notification built by hand): it paints fully opaque
+// until something removes it from the queue.
 type Notification struct {
 	ID       int64
 	Status   toast.Status
@@ -111,9 +51,7 @@ type Notification struct {
 	Lifetime time.Duration
 }
 
-// Requested is the message a notification becomes. Notify lands one from
-// inside a frame; Request builds one for a command goroutine. Lifetime is
-// optional and defaults to DefaultLifetime when Queue.Add sees it zero.
+// A zero Lifetime defaults to DefaultLifetime when Queue.Add sees it.
 type Requested struct {
 	Status   toast.Status
 	Text     string
@@ -121,66 +59,54 @@ type Requested struct {
 	Lifetime time.Duration
 }
 
-// Expired retires the notification with the given ID. The Expire command
-// emits it once the Lifetime has run; an application may also emit it itself
-// to dismiss one early.
+// The Expire command emits it once the Lifetime has run; an application may
+// also emit it itself to dismiss a notification early.
 type Expired struct{ ID int64 }
 
-// Notify raises a notification from inside a frame. It lands a Requested on
-// the frame's ops queue, stamped with the frame's own clock, and the
-// application's Update queues it — the same path components/button's OnClick
-// messages take.
-//
 // The message is collected off gtx.Ops, and mvu's collector is keyed on the
-// exact buffer the frame is being recorded into: a call made from a layout.Widget
-// recording somewhere else — inside a components/cache.FrameCache body, most of
-// all — is dropped silently. Emit from the layout.Widget that owns gtx.Ops.
+// exact buffer the frame is being recorded into: a call made from a
+// layout.Widget recording somewhere else (inside a
+// components/cache.FrameCache body, most of all) is dropped silently. Emit
+// from the layout.Widget that owns gtx.Ops.
 func Notify(gtx layout.Context, status toast.Status, text string) {
 	mvu.MessageOp{Message: Requested{Status: status, Text: text, At: gtx.Now}}.Add(gtx.Ops)
 }
 
-// Request builds the same message from outside a frame — a command
-// goroutine, a test — stamping it with the wall clock. A command that
-// returns one raises a notification without touching the renderer or knowing
-// which goroutine it is on:
-//
-//	mvu.Do(func() (mvu.Message, error) {
-//	    if err := save(path, doc); err != nil {
-//	        return notifications.Request(toast.Error, "Save failed"), nil
-//	    }
-//	    return notifications.Request(toast.Success, "Saved"), nil
-//	})
+// For use outside a frame, such as a command goroutine or a test: Request
+// stamps the message with the wall clock. A command that returns one raises
+// a notification without touching the renderer or knowing which goroutine it
+// is on.
 func Request(status toast.Status, text string) Requested {
 	return Requested{Status: status, Text: text, At: time.Now()}
 }
 
-// Expire is the command that retires notification id after it has been up
-// for the given duration. rx.Timer (not time.Sleep) keeps it cancellable, so
-// quitting the app with a toast on screen does not block the runner's
-// teardown. Removing a notification the application already removed is a
-// no-op, so a late timer is harmless and needs no generation guard.
+// rx.Timer (not time.Sleep) keeps the command cancellable, so quitting the
+// app with a toast on screen does not block the runner's teardown. Removing
+// a notification the application already removed is a no-op, so a late
+// timer is harmless and needs no generation guard.
 func Expire(id int64, after time.Duration) mvu.Command {
 	return mvu.Command{Observable: rx.Map(rx.Timer[int](after), func(int) any {
 		return Expired{ID: id}
 	})}
 }
 
-// Queue is the notification queue an application holds in its model: oldest
-// first, newest last. The zero Queue is empty and ready to use.
+// Oldest first, newest last. The zero Queue is empty and ready to use. The
+// queue is model state, so a notification is reproducible from a message
+// log, assertable through Update without a frame, and visible in any model
+// dump.
 //
-// It is a value, and Add and Remove return a new one whose slice is freshly
-// allocated at exactly its own length — so no Queue ever aliases another,
-// a previous model still shows the notifications that were up when it was
-// current, and an append by a caller holding Items cannot reach into it.
+// Add and Remove return a new Queue whose slice is freshly allocated at
+// exactly its own length, so no Queue ever aliases another, a previous model
+// still shows the notifications that were up when it was current, and an
+// append by a caller holding Items cannot reach into it.
 type Queue struct {
 	items []Notification
 	next  int64
 }
 
-// Add queues r and returns the new Queue together with the Notification it
-// queued. The returned notification's ID is what Expire and Expired name,
-// and its Lifetime is r's or DefaultLifetime — read it rather than
-// re-deriving it, so the timer and the fade cannot disagree.
+// The returned notification's ID is what Expire and Expired name, and its
+// Lifetime is r's or DefaultLifetime: read it rather than re-deriving it, so
+// the timer and the fade cannot disagree.
 func (q Queue) Add(r Requested) (Queue, Notification) {
 	q.next++
 	n := Notification{ID: q.next, Status: r.Status, Text: r.Text, At: r.At, Lifetime: r.Lifetime}
@@ -192,9 +118,8 @@ func (q Queue) Add(r Requested) (Queue, Notification) {
 	return q, n
 }
 
-// Remove drops the notification with the given ID. An ID that is not queued
-// is a no-op: an Expired arriving after the notification was dismissed some
-// other way changes nothing.
+// An ID that is not queued is a no-op: an Expired arriving after the
+// notification was dismissed some other way changes nothing.
 func (q Queue) Remove(id int64) Queue {
 	for i, n := range q.items {
 		if n.ID != id {
@@ -208,40 +133,26 @@ func (q Queue) Remove(id int64) Queue {
 	return q
 }
 
-// Items returns the queued notifications, oldest first — the value an
-// application maps onto Props.Notifications.
+// Oldest first.
 func (q Queue) Items() []Notification { return q.items }
 
-// Len reports how many notifications are queued.
 func (q Queue) Len() int { return len(q.items) }
 
-// Props configures a Column.
 type Props struct {
 	Position Position
 
-	// Notifications is the queue to render, normally derived from the model:
-	// rx.Map(modelObs, func(m Model) []notifications.Notification { return m.notes.Items() }).
-	//
 	// A Column with no Notifications renders an empty column forever.
 	Notifications rx.Observable[[]Notification]
 
-	// Lifetime is the fallback auto-dismiss duration for notifications that
-	// carry none of their own — hand-built queues, demos, goldens.
-	// Notification.Lifetime wins where it is set, which is everything
-	// Queue.Add produces, and DefaultLifetime applies when neither is.
+	// The fallback for notifications that carry no Lifetime of their own:
+	// hand-built queues, demos, goldens. Notification.Lifetime wins where it is
+	// set, which is everything Queue.Add produces, and DefaultLifetime applies
+	// when neither is.
 	Lifetime time.Duration
 
-	// Shaper is an explicit per-instance override of the text shaper. Leave
-	// it nil in normal use: the column then shapes each toast's message with
-	// the theme's shaper (Typography.Shaper()), which is built once for the
-	// process and shared by every component reading that typography — the
-	// cache lives behind the Typography value, so it survives the copy this
-	// pattern's map function makes of it. Set it only when this instance
-	// must shape with a different shaper than the theme provides.
-	//
-	// A shaper is not safe to use from two goroutines; Gio lays every
-	// layout.Widget out on the one goroutine that runs the event loop,
-	// which is what makes sharing it correct. See theme/tokens.Typography.Shaper.
+	// A nil Shaper means the theme's shaper (Typography.Shaper()). Set it only
+	// when this instance must shape with a different shaper than the theme
+	// provides.
 	Shaper *text.Shaper
 }
 
@@ -249,24 +160,19 @@ type resolvedTokens struct {
 	color   tokens.PlatformColors
 	spacing tokens.SpacingScale
 	radius  tokens.RadiusScale
-	style   tokens.TextStyle // the SmallSystemFont role: typeface, weight, size, line height
-	shaper  *text.Shaper     // the theme's shaper; nil in the Render path
-	// fade is the trailing fade window, the motion scale's DurSlow stop.
-	// Zero (the Render path) disables fading: toasts paint fully opaque
-	// until they leave the queue.
+	style   tokens.TextStyle
+	shaper  *text.Shaper // nil in the Render path
+	// The trailing slice of Lifetime during which a toast fades, the motion
+	// scale's DurSlow stop (400 ms): short enough that the dismiss feels snappy
+	// but long enough that the fade is perceptible at 60 fps. Zero (the Render
+	// path) disables fading: toasts paint fully opaque until they leave the
+	// queue.
 	fade time.Duration
 }
 
-// Column returns an rx.Observable[layout.Widget] that renders
-// Props.Notifications as a positioned column of toasts. It holds no state of
-// its own: the queue arrives from the model, and the only thing the frame
-// decides is each toast's alpha. Expiry is not the layout.Widget's job — a
-// notification past its Lifetime paints nothing and waits for the Expired
+// A notification past its Lifetime paints nothing and waits for the Expired
 // message to take it out of the model.
 func Column(th rx.Observable[theme.Theme], props Props) rx.Observable[layout.Widget] {
-	// Flatten the nested theme observables into a concrete snapshot. The
-	// typography emission supplies both the SmallSystemFont text style and the
-	// theme's cached shaper; the motion emission supplies the fade window.
 	resolved := rx.SwitchMap(th, func(t theme.Theme) rx.Observable[resolvedTokens] {
 		return rx.Map(
 			rx.CombineLatest5(t.Platform, t.Spacing, t.Radius, t.Typography, t.Motion),
@@ -289,8 +195,6 @@ func Column(th rx.Observable[theme.Theme], props Props) rx.Observable[layout.Wid
 	}
 	return rx.Map(rx.CombineLatest2(resolved, queue), func(n rx.Tuple2[resolvedTokens, []Notification]) layout.Widget {
 		tok, queued := n.First, n.Second
-		// Props.Shaper is an explicit override; the theme's shaper is
-		// the default.
 		shaper := props.Shaper
 		if shaper == nil {
 			shaper = tok.shaper
@@ -301,17 +205,10 @@ func Column(th rx.Observable[theme.Theme], props Props) rx.Observable[layout.Wid
 	})
 }
 
-// Render produces a layout.Widget for a fixed []Notification snapshot with
-// pre-resolved tokens. Intended for golden-image testing and static
-// demonstrations; production code should use Column, which takes the
-// shaper and the same text style off the theme. The returned layout.Widget
-// performs no input handling, no fading, and schedules no invalidation.
-//
-// style is the SmallSystemFont role's whole text style — typeface, weight,
-// size and line height all reach the shaper, exactly as they do on the
-// live path. Pass tokens.DefaultTypography.SmallSystemFont for the default
-// desktop look. There is no density parameter: a toast's height is a
-// legibility floor around its message, not a control height.
+// The returned layout.Widget performs no input handling, no fading, and
+// schedules no invalidation. style is the SmallSystemFont role's whole text
+// style. There is no density parameter: a toast's height is a legibility
+// floor around its message, not a control height.
 func Render(
 	shaper *text.Shaper,
 	props Props,
@@ -327,20 +224,13 @@ func Render(
 	}
 }
 
-// placed is one queued notification plus the alpha this frame paints its
-// toast at. Alpha is the whole of the per-frame state a column has, and it
-// is derived, not stored: nothing here survives the frame it was computed
-// on.
+// Alpha is derived, not stored: nothing here survives the frame it was
+// computed on.
 type placed struct {
 	note  Notification
 	alpha float64
 }
 
-// drawColumnLive computes each toast's fade alpha, schedules the next
-// invalidation, and paints. It never prunes: a notification whose lifetime
-// has run paints nothing until the Expired message takes it out of the
-// model, so the queue on screen and the queue in the model are the same
-// list.
 func drawColumnLive(
 	gtx layout.Context,
 	shaper *text.Shaper,
@@ -360,7 +250,6 @@ func drawColumnLive(
 		}
 		switch start := n.At.Add(lifetime - tok.fade); {
 		case now.Before(start):
-			// Wake once, when this toast starts fading.
 			if nextFade.IsZero() || start.Before(nextFade) {
 				nextFade = start
 			}
@@ -379,8 +268,6 @@ func drawColumnLive(
 	return paintColumn(gtx, shaper, props, tok, items)
 }
 
-// drawColumnStatic paints the supplied notifications at full opacity with no
-// scheduling. Used by Render for goldens.
 func drawColumnStatic(
 	gtx layout.Context,
 	shaper *text.Shaper,
@@ -395,9 +282,6 @@ func drawColumnStatic(
 	return paintColumn(gtx, shaper, props, tok, items)
 }
 
-// lifetimeOf resolves the auto-dismiss duration for one notification: its
-// own Lifetime (everything Queue.Add produces has one), else the
-// column-wide Props.Lifetime, else DefaultLifetime.
 func lifetimeOf(n Notification, props Props) time.Duration {
 	if n.Lifetime > 0 {
 		return n.Lifetime
@@ -408,13 +292,10 @@ func lifetimeOf(n Notification, props Props) time.Duration {
 	return DefaultLifetime
 }
 
-// paintColumn lays out the toasts at the frame anchor Props.Position names,
-// each at the alpha its placed entry carries, with the platform's floating
-// shadow under it. The shadow is the column's rather than the toast's
-// because only the placement knows where the surface landed; it rounds to
-// the toast's own radius so the interior cannot show through the corners,
-// and it is scaled by the same alpha so it never outlives the surface it
-// belongs to.
+// The shadow is the column's rather than the toast's because only the
+// placement knows where the surface landed. It rounds to the toast's own
+// radius so the interior cannot show through the corners, and it is scaled
+// by the same alpha so it never outlives the surface it belongs to.
 func paintColumn(
 	gtx layout.Context,
 	shaper *text.Shaper,
@@ -444,18 +325,15 @@ func paintColumn(
 	case TopLeft, BottomLeft:
 		x = edgePad
 	case BottomCenter:
-		// The column's own middle on the frame's. Width is already
-		// clamped to the space between the two edge margins, so a
-		// frame too narrow for the full width centres what is left
-		// rather than overhanging either edge.
+		// Width is already clamped to the space between the two edge margins, so a
+		// frame too narrow for the full width centres what is left rather than
+		// overhanging either edge.
 		x = (frame.X - width) / 2
 	default:
 		x = frame.X - edgePad - width
 	}
 
-	// Render order: newest nearest the anchored edge. items[len-1] is
-	// the newest. For top-anchored columns we walk newest-first downward;
-	// for bottom-anchored columns we walk newest-first upward.
+	// Newest nearest the anchored edge; items[len-1] is the newest.
 	order := make([]int, len(items))
 	if topAnchored {
 		for i := range items {
@@ -467,7 +345,7 @@ func paintColumn(
 		}
 	}
 
-	// First measure every toast so bottom-anchored columns can position
+	// Every toast is measured first so bottom-anchored columns can position
 	// from the bottom up.
 	sizes := make([]image.Point, len(items))
 	alphas := make([]float64, len(items))
@@ -519,12 +397,10 @@ func paintColumn(
 	return layout.Dimensions{Size: frame}
 }
 
-// fadeAlpha returns a toast's alpha in [0,1] for a frame at now. A zero at
-// (the Render path, or a hand-built Notification) means "fully opaque".
-// Otherwise the alpha tweens from 1.0 to 0.0 across the final fade window
-// (the theme's DurSlow stop) of the lifetime via effects/tween.LerpFloat64,
-// and stays at 0 past expiry while the Expired message travels the loop; a
-// zero fade window paints fully opaque until then.
+// The alpha is in [0,1]. A zero at (the Render path, or a hand-built
+// Notification) means fully opaque. The alpha stays at 0 past expiry while
+// the Expired message travels the loop; a zero fade window paints fully
+// opaque until then.
 func fadeAlpha(at time.Time, lifetime, fade time.Duration, now time.Time) float64 {
 	if at.IsZero() || lifetime <= 0 {
 		return 1
@@ -546,9 +422,8 @@ func fadeAlpha(at time.Time, lifetime, fade time.Duration, now time.Time) float6
 	return tw.At(frame)
 }
 
-// fadedShadow is the platform's floating shadow at the share of its own
-// coverage a toast on its way in or out is showing, which is how a surface
-// that fades takes its shadow with it.
+// A toast on its way in or out shows this share of the shadow's coverage,
+// which is how a surface that fades takes its shadow with it.
 func fadedShadow(c tokens.PlatformColors, share float32) tokens.DropShadow {
 	peak := c.FloatingShadow.Peak
 	peak.A = uint8(float32(peak.A)*share + 0.5)

@@ -27,16 +27,13 @@ var (
 	sharpRadius = tokens.RadiusScale{}
 )
 
-// defaultShaper returns the shaper every golden here draws with: the default
-// typography's faces pinned, system fonts off, so the stored images are the
-// same on every machine. A golden test pins its faces with
-// DeterministicShaper; application code takes the fallback Shaper.
+// The default typography's faces are pinned and system fonts are off, so
+// the stored images are the same on every machine.
 func defaultShaper(t *testing.T) *text.Shaper {
 	t.Helper()
 	return tokens.DefaultTypography.DeterministicShaper()
 }
 
-// scene renders w over a flat background sized to the constraints.
 func scene(w layout.Widget, bg color.NRGBA) layout.Widget {
 	return func(gtx layout.Context) layout.Dimensions {
 		paint.FillShape(gtx.Ops, bg, clip.Rect{Max: gtx.Constraints.Max}.Op())
@@ -44,9 +41,8 @@ func scene(w layout.Widget, bg color.NRGBA) layout.Widget {
 	}
 }
 
-// noteText is the message each status carries. ASCII only: Latin text in
-// Roboto rasterises identically on every machine, and no symbol reaches a
-// stored image.
+// ASCII only: Latin text in Roboto rasterises identically on every machine,
+// and no symbol reaches a stored image.
 func noteText(status toast.Status) string {
 	switch status {
 	case toast.Success:
@@ -60,19 +56,13 @@ func noteText(status toast.Status) string {
 	}
 }
 
-// item returns one notification of the given status, carrying that status's
-// message.
 func item(id int64, status toast.Status) notifications.Notification {
 	return notifications.Notification{ID: id, Status: status, Text: noteText(status)}
 }
 
-// TestColumnGolden records or diffs the stored scenes. The status's leading
-// edge and the column ordering are the load-bearing visual signal and the
-// text carries the SmallSystemFont role; one scene stands the column on the
-// bottom edge's midpoint, where the design language puts a transient
-// confirmation. The scenes composite over the platform's chrome material,
-// so a toast fill that stops separating from real app backgrounds fails the
-// diff instead of hiding behind an arbitrary grey.
+// The scenes composite over the platform's chrome material, so a toast fill
+// that stops separating from real app backgrounds fails the diff instead of
+// hiding behind an arbitrary grey.
 func TestColumnGolden(t *testing.T) {
 	shaper := defaultShaper(t)
 	lightBG := tokens.PlatformLight.SidebarMaterial
@@ -129,8 +119,6 @@ func TestColumnGolden(t *testing.T) {
 	}
 }
 
-// TestEmptyAndPopulatedColumnsDiffer catches regressions where the
-// populated branch silently no-ops.
 func TestEmptyAndPopulatedColumnsDiffer(t *testing.T) {
 	shaper := defaultShaper(t)
 	bg := color.NRGBA{R: 128, G: 128, B: 128, A: 255}
@@ -146,9 +134,6 @@ func TestEmptyAndPopulatedColumnsDiffer(t *testing.T) {
 	}
 }
 
-// TestColumnPositionAnchoring confirms that swapping Position relocates
-// the rendered toast. A TopRight column must differ pixel-wise from a
-// BottomLeft column with the same notifications.
 func TestColumnPositionAnchoring(t *testing.T) {
 	shaper := defaultShaper(t)
 	bg := color.NRGBA{R: 128, G: 128, B: 128, A: 255}

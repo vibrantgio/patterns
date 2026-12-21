@@ -1,23 +1,3 @@
-// Package hero provides the Patterns Hero pattern: a marketing landing
-// block with an optional eyebrow kicker, a display Title, a Subtitle, an
-// optional Visual slot, and an optional dual call-to-action pair.
-//
-// Hero is a callable Go function consuming a components theme observable
-// and returning a stream of layout.Widget. The source is intentionally
-// short and free of opaque configuration — copy it into your own app and
-// modify as needed.
-//
-// Layout: an S6 outer inset. When Visual is nil the content stacks in a
-// single centered column; when Visual is non-nil the text column and the
-// Visual occupy two equal-width columns separated by an S6 gutter.
-//
-// CTA visuals: the Primary CTA reuses components/button's filled visual via
-// button.Render; the Secondary CTA is rendered locally as an outlined
-// variant matching components/button's geometry (Density.ControlHeight tall,
-// Density.PaddingX beside the title, the title's line centred, Md corner
-// radius). Click hit-testing is
-// wired through widget.Clickable in Hero — Render is static and performs no
-// event work.
 package hero
 
 import (
@@ -42,54 +22,38 @@ import (
 	"github.com/vibrantgio/theme/typeset"
 )
 
-// ctaIntrinsicWidth is the minimum CTA cell width in dp. A CTA cell is at
-// least this wide, so components/button's "fill available Max" sizing produces a
-// deliberate footprint for a short title rather than a button the width of the
-// word in it, and the locally-rendered outlined twin lines up beside it.
-// A title that needs more room gets it: [ctaGtx] measures the title first and
-// widens the cell to title + 2×PaddingX, up to whatever the row can give.
+// A CTA cell is at least this wide, so components/button's sizing, which
+// fills the available Max, gives a short title a deliberate footprint
+// rather than a button the width of the word in it.
 const ctaIntrinsicWidth = unit.Dp(120)
 
-// CTA describes a hero call-to-action. Title populates the button title and
-// also seeds the accessibility name; OnClick fires on activation.
+// Title is also the accessibility name.
 type CTA struct {
 	Title   string
 	OnClick func(gtx layout.Context)
 }
 
-// Props configures a Hero. Any field may be its zero value; the layout
-// adapts to the presence of each slot.
+// Any field may be its zero value; the layout adapts to the presence of
+// each slot.
 type Props struct {
-	// Eyebrow is the optional kicker rendered above the Title — the small
-	// understated line a marketing block leads with, and typography rather than a
-	// component. An empty string omits the eyebrow row entirely.
+	// An empty Eyebrow omits the eyebrow row.
 	Eyebrow string
 
 	Title    string
 	Subtitle string
 
-	// PrimaryCTA renders as a Primary-filled button; SecondaryCTA renders
-	// as an outlined button. Either or both may be nil.
+	// Either or both may be nil.
 	PrimaryCTA   *CTA
 	SecondaryCTA *CTA
 
-	// Visual is an optional illustration slot. When nil the hero is a
-	// centered single-column text block; when non-nil the layout splits
-	// into two equal columns with text leading and the visual trailing.
+	// A nil Visual makes the hero a centred single-column text block. A
+	// non-nil Visual splits the layout into two equal columns, text leading and
+	// the visual trailing.
 	Visual layout.Widget
 
-	// Shaper is an explicit per-instance override of the text shaper. Leave
-	// it nil in normal use: the hero then shapes its eyebrow, title,
-	// subtitle and CTA titles with the theme's shaper (Typography.Shaper()),
-	// which is built once for the process and shared by every component
-	// reading that typography — the cache lives behind the Typography value,
-	// so it survives the copy this component's map function makes of it.
-	// Set it only when this instance must shape with a different shaper
-	// than the theme provides.
-	//
-	// A shaper is not safe to use from two goroutines; Gio lays every
-	// layout.Widget out on the one goroutine that runs the event loop,
-	// which is what makes sharing it correct. See theme/tokens.Typography.Shaper.
+	// A nil Shaper means the theme's shaper (Typography.Shaper()). Set it only
+	// when this instance must shape with a different shaper than the theme
+	// provides.
 	Shaper *text.Shaper
 }
 
@@ -97,23 +61,17 @@ type resolvedTokens struct {
 	color    tokens.PlatformColors
 	spacing  tokens.SpacingScale
 	radius   tokens.RadiusScale
-	eyebrow  tokens.TextStyle // the SmallSystemFont role the kicker is set in
-	title    tokens.TextStyle // the LargeTitle role
-	subtitle tokens.TextStyle // the Body role
-	ctaTitle tokens.TextStyle // the SystemFont role (CTA titles)
-	density  tokens.Density   // CTA control height and inner padding
-	shaper   *text.Shaper     // the theme's shaper; nil in the Render path
+	eyebrow  tokens.TextStyle
+	title    tokens.TextStyle
+	subtitle tokens.TextStyle
+	ctaTitle tokens.TextStyle
+	density  tokens.Density // CTA control height and inner padding
+	shaper   *text.Shaper   // nil in the Render path
 }
 
-// Hero returns an rx.Observable[layout.Widget] that emits a new one
-// whenever any consumed theme token changes. CTA click state survives
-// across emissions: the widget.Clickable for each CTA is allocated once
-// per subscription inside the rx.Defer scope.
+// CTA click state survives across emissions: the widget.Clickable for each
+// CTA is allocated once per subscription inside the rx.Defer scope.
 func Hero(th rx.Observable[theme.Theme], props Props) rx.Observable[layout.Widget] {
-	// Flatten the nested theme observables into a concrete snapshot. The
-	// typography emission supplies the SmallSystemFont/LargeTitle/Body/
-	// SystemFont text styles and the theme's cached shaper; the density
-	// sizes both CTAs.
 	resolved := rx.SwitchMap(th, func(t theme.Theme) rx.Observable[resolvedTokens] {
 		return rx.Map(
 			rx.CombineLatest5(t.Platform, t.Spacing, t.Radius, t.Typography, t.Density),
@@ -138,8 +96,6 @@ func Hero(th rx.Observable[theme.Theme], props Props) rx.Observable[layout.Widge
 		var primaryClick, secondaryClick widget.Clickable
 
 		return rx.Map(resolved, func(tok resolvedTokens) layout.Widget {
-			// Props.Shaper is an explicit override; the theme's shaper is
-			// the default.
 			shaper := props.Shaper
 			if shaper == nil {
 				shaper = tok.shaper
@@ -157,21 +113,11 @@ func Hero(th rx.Observable[theme.Theme], props Props) rx.Observable[layout.Widge
 	})
 }
 
-// Render produces a layout.Widget for a hero with pre-resolved tokens.
-// Intended for golden-image testing and static demonstrations; production
-// code should use Hero, which reads both of the parameters below off the
-// theme. No event work is performed: the CTAs render as inert visuals.
-//
-// typo supplies the four roles the hero draws — SmallSystemFont for the
-// eyebrow, LargeTitle for the title, Body for the subtitle,
-// SystemFont for the CTA titles — whole, so typeface, weight and line
-// height reach the shaper exactly as they do on the live path. A pattern
-// that spends more than one role takes the whole tokens.Typography rather
-// than a role's tokens.TextStyle each: the roles it picks stay its own
-// business, as they are on the live path. d is the density both CTAs draw
-// at — the filled one through components/button, the outlined twin through the
-// matching local geometry. Pass tokens.DefaultTypography and
-// tokens.Comfortable for the default desktop look.
+// No event work is performed: the CTAs render as inert visuals. d is the
+// density both CTAs draw at.
+// A pattern that uses more than one role takes the whole tokens.Typography
+// rather than a role's tokens.TextStyle each: the roles it picks stay its
+// own business, as they are on the live path.
 func Render(
 	shaper *text.Shaper,
 	props Props,
@@ -217,8 +163,6 @@ func drawHero(
 	})
 }
 
-// textColumn lays out the eyebrow, title, subtitle, and CTA row in a
-// single vertical Flex with S3 gaps between adjacent non-nil children.
 func textColumn(
 	shaper *text.Shaper,
 	props Props,
@@ -247,27 +191,15 @@ func textColumn(
 	}
 }
 
-// eyebrowWidget renders the eyebrow: the kicker over the title, and pure
-// typography rather than a component. It is a run of SmallSystemFont text on the
-// surface the hero stands on, less pronounced by its size and by its
-// foreground, and the S3 gap under it is the whole of what separates it from
-// the title.
-//
-// The foreground is the platform's secondary label, flattened onto the
-// content the hero is printed on.
 func eyebrowWidget(shaper *text.Shaper, eyebrow string, tok resolvedTokens) layout.Widget {
 	foreground := vgcolor.Flatten(tok.color.SecondaryLabel, tok.color.ControlBackground)
 	return textWidget(shaper, eyebrow, foreground, tok.eyebrow, font.Normal)
 }
 
-// titleWidget renders the LargeTitle-role title in the platform's label.
-// A zero style weight falls back to SemiBold.
 func titleWidget(shaper *text.Shaper, title string, tok resolvedTokens) layout.Widget {
 	return textWidget(shaper, title, vgcolor.Flatten(tok.color.Label, tok.color.ControlBackground), tok.title, font.SemiBold)
 }
 
-// subtitleWidget renders the Body-role subtitle in the low-contrast
-// text step (neutral 700).
 func subtitleWidget(shaper *text.Shaper, subtitle string, tok resolvedTokens) layout.Widget {
 	return textWidget(shaper, subtitle, vgcolor.Flatten(tok.color.SecondaryLabel, tok.color.ControlBackground), tok.subtitle, font.Normal)
 }
@@ -281,8 +213,7 @@ func textWidget(shaper *text.Shaper, txt string, fg color.NRGBA, style tokens.Te
 	}
 }
 
-// ctaRowWidget lays out the optional Primary/Secondary CTAs in a horizontal
-// row with S3 gap. Returns nil when both CTAs are nil.
+// Returns nil when both CTAs are nil.
 func ctaRowWidget(
 	shaper *text.Shaper,
 	props Props,
@@ -307,9 +238,6 @@ func ctaRowWidget(
 	}
 }
 
-// primaryCTAWidget renders the Primary CTA as a components/button filled visual,
-// wrapped in widget.Clickable when a click target is provided. Sizing is
-// intrinsic — the button shrinks to its title rather than filling the row.
 func primaryCTAWidget(shaper *text.Shaper, title string, tok resolvedTokens, click *widget.Clickable) layout.Widget {
 	rendered := button.Render(shaper, title, tok.color, tok.spacing, tok.radius, tok.ctaTitle, tok.density, button.RenderState{})
 	return func(gtx layout.Context) layout.Dimensions {
@@ -327,12 +255,9 @@ func primaryCTAWidget(shaper *text.Shaper, title string, tok resolvedTokens, cli
 	}
 }
 
-// secondaryCTAWidget renders the Secondary CTA as the platform's ordinary
-// push button beside the default action — components/button's Tonal — so the
-// pair is the two buttons a dialog draws rather than one button and a
-// hand-painted lookalike. The hero drew its own before the platform's set
-// answered for it, and the geometry it was mirroring is components/button's
-// anyway.
+// The Secondary CTA is the platform's ordinary push button beside the
+// default action, components/button's Tonal, so the pair is the two buttons
+// a dialog draws rather than one button and a hand-painted lookalike.
 func secondaryCTAWidget(shaper *text.Shaper, title string, tok resolvedTokens, click *widget.Clickable) layout.Widget {
 	draw := button.Render(shaper, title, tok.color, tok.spacing, tok.radius, tok.ctaTitle, tok.density,
 		button.RenderState{Emphasis: button.Tonal, Surface: tok.color.ControlBackground})
@@ -351,12 +276,12 @@ func secondaryCTAWidget(shaper *text.Shaper, title string, tok resolvedTokens, c
 	}
 }
 
-// ctaGtx sizes a CTA cell: [ctaIntrinsicWidth] as the floor, so the two CTAs
-// — both components/button visuals, which fill their Max.X — share a
-// deterministic footprint inside the CTA row, and title + 2×PaddingX when the
-// title needs more than that, so no CTA is ever ellipsised by its own cell.
-// The row's available width caps both: a title too long for the hero still
-// truncates, but only against the hero, never against a constant.
+// [ctaIntrinsicWidth] is the floor, so the two CTAs, both components/button
+// visuals that fill their Max.X, share a deterministic footprint inside the
+// CTA row. Title + 2×PaddingX applies when the title needs more than that,
+// so no CTA is ever ellipsised by its own cell. The row's available width
+// caps both: a title too long for the hero still truncates, but only
+// against the hero, never against a constant.
 func ctaGtx(gtx layout.Context, shaper *text.Shaper, title string, tok resolvedTokens) layout.Context {
 	avail := gtx.Constraints.Max.X
 

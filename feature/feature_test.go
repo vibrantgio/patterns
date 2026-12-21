@@ -19,24 +19,18 @@ import (
 
 const (
 	frameW, frameH = 720, 320
-	// scene leaves a small margin around the grid so the outer cells
-	// retain breathing room from the frame edge.
-	marginPx = 16
+	marginPx       = 16
 )
 
 var frameSize = image.Pt(frameW, frameH)
 
-// defaultShaper returns the shaper every golden here draws with: the default
-// typography's faces pinned, system fonts off, so the stored images are the
-// same on every machine. A golden test pins its faces with
-// DeterministicShaper; application code takes the fallback Shaper.
+// The default typography's faces are pinned and system fonts are off, so
+// the stored images are the same on every machine.
 func defaultShaper(t *testing.T) *text.Shaper {
 	t.Helper()
 	return tokens.DefaultTypography.DeterministicShaper()
 }
 
-// scene renders w into a frame-sized constraint over a flat background
-// with a uniform margin so the outer cells do not touch the frame edge.
 func scene(w layout.Widget, bgColor color.NRGBA) layout.Widget {
 	return func(gtx layout.Context) layout.Dimensions {
 		paint.FillShape(gtx.Ops, bgColor, clip.Rect{Max: gtx.Constraints.Max}.Op())
@@ -44,10 +38,8 @@ func scene(w layout.Widget, bgColor color.NRGBA) layout.Widget {
 	}
 }
 
-// iconFill returns a solid-colour layout.Widget that fills its (icon-cell-sized)
-// constraints. Used as an Icon stand-in so the goldens carry a
-// deterministic structural marker for the icon slot without depending on
-// any vector asset.
+// An Icon stand-in: the goldens carry a deterministic marker for the icon
+// slot without depending on any vector asset.
 func iconFill(c color.NRGBA) layout.Widget {
 	return func(gtx layout.Context) layout.Dimensions {
 		size := gtx.Constraints.Max
@@ -56,17 +48,14 @@ func iconFill(c color.NRGBA) layout.Widget {
 	}
 }
 
-// featureBody is the description every cell carries. It is long enough to
-// wrap onto more than one line in a three-up cell, which is the whole point:
-// the Callout role's line height only shows in the gap between baselines,
-// so a body that fits on one line would pin everything about the role except
-// that. ASCII only — both embedded faces carry every rune, so no
-// machine-dependent fallback face can reach a stored image.
+// Long enough to wrap onto more than one line in a three-up cell: the
+// Callout role's line height only shows in the gap between baselines. ASCII
+// only: both embedded faces carry every ASCII rune, so no machine-dependent
+// fallback face can reach a stored image.
 const featureBody = "Every token flows from one theme value, so a change lands everywhere at once."
 
-// item returns an Item with the deterministic icon fill and real text: Latin
-// text in Roboto rasterises identically on every machine, so real text is
-// safe in goldens.
+// Latin text in Roboto rasterises identically on every machine, so real text
+// is safe in goldens.
 func item(title string) feature.Item {
 	return feature.Item{
 		Icon:  iconFill(color.NRGBA{R: 60, G: 110, B: 200, A: 255}),
@@ -75,11 +64,10 @@ func item(title string) feature.Item {
 	}
 }
 
-// featureTitles names the cells in document order, so a six-item grid is
-// legible as six distinct cells rather than six copies.
+// Distinct titles make a six-item grid legible as six cells rather than six
+// copies.
 var featureTitles = []string{"Tokens", "Density", "Elevation", "Motion", "Contrast", "Focus"}
 
-// items returns the first n cells.
 func items(n int) []feature.Item {
 	out := make([]feature.Item, n)
 	for i := range out {
@@ -88,9 +76,6 @@ func items(n int) []feature.Item {
 	return out
 }
 
-// TestFeatureGolden records or diffs the four Measurable goldens: the icon
-// fills and grid geometry carry the structural differences between cases, and
-// the titles and bodies carry the typography.
 func TestFeatureGolden(t *testing.T) {
 	shaper := defaultShaper(t)
 	lightBG := color.NRGBA{R: 240, G: 240, B: 240, A: 255}
@@ -129,8 +114,6 @@ func TestFeatureGolden(t *testing.T) {
 	}
 }
 
-// TestFeatureColumnsDefaultsToThree confirms Columns=0 renders the same
-// as Columns=3.
 func TestFeatureColumnsDefaultsToThree(t *testing.T) {
 	shaper := defaultShaper(t)
 	bg := color.NRGBA{R: 240, G: 240, B: 240, A: 255}
@@ -146,19 +129,12 @@ func TestFeatureColumnsDefaultsToThree(t *testing.T) {
 	}
 }
 
-// ---- typography ----
-
-// withBodyLineHeight returns a copy of the default typography whose Callout
-// role — the role the cell bodies draw in — is on a taller line box, and
-// nothing else changed.
 func withBodyLineHeight(lh float32) tokens.Typography {
 	typo := tokens.DefaultTypography
 	typo.Callout.LineHeight = lh
 	return typo
 }
 
-// featureLineHeightWidget renders the three-up grid with Callout on the
-// given line height, on the light theme.
 func featureLineHeightWidget(t *testing.T, lh float32) layout.Widget {
 	t.Helper()
 	w := feature.Render(defaultShaper(t), feature.Props{Columns: 3, Items: items(3)},
@@ -166,25 +142,18 @@ func featureLineHeightWidget(t *testing.T, lh float32) layout.Widget {
 	return scene(w, color.NRGBA{R: 240, G: 240, B: 240, A: 255})
 }
 
-// TestFeatureLineHeightGolden pins a role's line height at a value that is
-// not the role's own, on feature's cell body — the widest wrapped run the
-// system draws.
-//
 // typeset adds the missing first-line box as a deficit rather than a floor,
-// so this three-line body occupies exactly 3 × the line height instead of
-// two gaps plus one drawn line of glyphs. On Callout at 12 dp the run is
-// 45 px at line height 15 and 81 px at 27, so the +12 this test applies
-// lengthens it by 36 px.
+// so this three-line body occupies exactly 3 × the line height. On Callout
+// at 12 dp the run is 45 px at line height 15 and 81 px at 27, so the +12
+// this test applies lengthens it by 36 px.
 func TestFeatureLineHeightGolden(t *testing.T) {
 	golden.Render(t, "light-3-up-tall-body-lines", frameSize,
 		featureLineHeightWidget(t, tokens.DefaultTypography.Callout.LineHeight+12))
 }
 
-// TestFeatureLineHeightIsDetectable proves the golden above is an instrument
-// and not decoration: raising only the Callout role's line height has to
-// change pixels. If the property were dropped between tokens.TextStyle and
-// widget.Label the two renders would be identical, and this test — not a stale
-// image — says so.
+// Raising only the Callout role's line height has to change pixels. If the
+// line height were dropped on its way to the shaper, the two renders would
+// be identical, and this test, not a stale image, says so.
 func TestFeatureLineHeightIsDetectable(t *testing.T) {
 	base := golden.Capture(t, frameSize, featureLineHeightWidget(t, tokens.DefaultTypography.Callout.LineHeight))
 	tall := golden.Capture(t, frameSize, featureLineHeightWidget(t, tokens.DefaultTypography.Callout.LineHeight+12))
@@ -193,12 +162,9 @@ func TestFeatureLineHeightIsDetectable(t *testing.T) {
 	}
 }
 
-// wrappingTitle is long enough to wrap in a three-up cell at 720 px.
+// Long enough to wrap in a three-up cell at 720 px.
 const wrappingTitle = "Token values from one shared theme"
 
-// TestFeatureWrappedTitleSharesHeight pins the invariant that a row whose
-// first title wraps is as tall as a row where every title wraps to the same
-// height, and taller than a row of short titles.
 func TestFeatureWrappedTitleSharesHeight(t *testing.T) {
 	shaper := defaultShaper(t)
 	short := items(3)

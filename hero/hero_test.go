@@ -28,10 +28,8 @@ var (
 	sharpRadius = tokens.RadiusScale{}
 )
 
-// defaultShaper returns the shaper every golden here draws with: the default
-// typography's faces pinned, system fonts off, so the stored images are the
-// same on every machine. A golden test pins its faces with
-// DeterministicShaper; application code takes the fallback Shaper.
+// The default typography's faces are pinned and system fonts are off, so
+// the stored images are the same on every machine.
 func defaultShaper(t *testing.T) *text.Shaper {
 	t.Helper()
 	return tokens.DefaultTypography.DeterministicShaper()
@@ -52,27 +50,15 @@ const (
 	secondaryCTA = "Read docs"
 )
 
-// Both CTA titles stay short on purpose: ctaGtx clamps every CTA cell to
-// ctaIntrinsicWidth (120 dp) so the filled and outlined twins share a
-// footprint, and both button bodies then clamp the title to that width minus
-// 2×PaddingX and lay it out MaxLines:1 — so a title wider than roughly
-// 88 px is ellipsized, not grown into. These two titles fit, so the goldens
-// record the hero rather than the clamp.
-
-// heroText returns the Props every case starts from: a title and a subtitle,
-// no eyebrow, no CTAs, no visual.
 func heroText(shaper *text.Shaper) hero.Props {
 	return hero.Props{Title: heroTitle, Subtitle: heroSubtitle, Shaper: shaper}
 }
 
-// withVisual adds the illustration slot, which splits the hero into two equal
-// columns with the text leading.
 func withVisual(p hero.Props, visual layout.Widget) hero.Props {
 	p.Visual = visual
 	return p
 }
 
-// withEyebrowAndCTAs adds the eyebrow kicker and both call-to-action buttons.
 func withEyebrowAndCTAs(p hero.Props) hero.Props {
 	p.Eyebrow = heroEyebrow
 	p.PrimaryCTA = &hero.CTA{Title: primaryCTA}
@@ -80,9 +66,9 @@ func withEyebrowAndCTAs(p hero.Props) hero.Props {
 	return p
 }
 
-// fillRect is a sharp-edged solid layout.Widget used as a Visual stand-in: Visual is
-// a caller-supplied illustration slot, so a flat block keeps it a structural
-// marker while the hero's own four roles carry the text.
+// A Visual stand-in: Visual is a caller-supplied illustration slot, so a
+// flat block keeps it a structural marker while the hero's own four roles
+// carry the text.
 func fillRect(c color.NRGBA, heightDp float32) layout.Widget {
 	return func(gtx layout.Context) layout.Dimensions {
 		h := gtx.Dp(unit.Dp(heightDp))
@@ -92,7 +78,6 @@ func fillRect(c color.NRGBA, heightDp float32) layout.Widget {
 	}
 }
 
-// scene renders w into a frame-sized constraint over a flat background.
 func scene(w layout.Widget, bgColor color.NRGBA) layout.Widget {
 	return func(gtx layout.Context) layout.Dimensions {
 		paint.FillShape(gtx.Ops, bgColor, clip.Rect{Max: gtx.Constraints.Max}.Op())
@@ -100,10 +85,6 @@ func scene(w layout.Widget, bgColor color.NRGBA) layout.Widget {
 	}
 }
 
-// TestHeroGolden records or diffs the four Measurable goldens. The structural
-// variations — Visual slot presence, eyebrow kicker, dual CTA backgrounds —
-// distinguish the cases; the four text roles (LargeTitle title, Body
-// subtitle, SmallSystemFont eyebrow, SystemFont CTA titles) carry the typography.
 func TestHeroGolden(t *testing.T) {
 	shaper := defaultShaper(t)
 	lightBG := color.NRGBA{R: 240, G: 240, B: 240, A: 255}
@@ -149,10 +130,6 @@ func TestHeroGolden(t *testing.T) {
 	}
 }
 
-// TestHeroVisualSlotShiftsLayout confirms that supplying a Visual moves the
-// hero from a single-column layout into a two-column split — without a
-// Visual, the right half of the frame is empty; with a Visual the right
-// half carries the Visual's pixels.
 func TestHeroVisualSlotShiftsLayout(t *testing.T) {
 	shaper := defaultShaper(t)
 	bg := color.NRGBA{R: 240, G: 240, B: 240, A: 255}
@@ -168,8 +145,6 @@ func TestHeroVisualSlotShiftsLayout(t *testing.T) {
 	}
 }
 
-// TestHeroLightDarkDiffer confirms that swapping the colour token set
-// changes the rendered output.
 func TestHeroLightDarkDiffer(t *testing.T) {
 	shaper := defaultShaper(t)
 	bg := color.NRGBA{R: 128, G: 128, B: 128, A: 255}
@@ -185,15 +160,10 @@ func TestHeroLightDarkDiffer(t *testing.T) {
 	}
 }
 
-// TestLongCTATitleGrowsTheButton pins ctaIntrinsicWidth as a floor rather
-// than a cap: a title wider than the floor must grow the button rather than
-// being clipped to it.
-//
-// The measurement is the default CTA's own pixels: the widest unbroken run of
-// the accent fill on any scanline is the button's width, since the default
-// action is the only accent-filled block in a hero and sharpRadius keeps its
-// corners square. A short title must sit at the 120 dp floor; a long one must
-// be wider than the floor and wide enough for its title plus both paddings.
+// The measurement is the default CTA's own pixels: the widest unbroken run
+// of the accent fill on any scanline is the button's width, since the
+// default action is the only accent-filled block in a hero and sharpRadius
+// keeps its corners square.
 func TestLongCTATitleGrowsTheButton(t *testing.T) {
 	shaper := defaultShaper(t)
 	bg := color.NRGBA{R: 240, G: 240, B: 240, A: 255}
@@ -230,7 +200,6 @@ func TestLongCTATitleGrowsTheButton(t *testing.T) {
 	}
 }
 
-// widestRunOf returns the longest unbroken horizontal run of exactly c in img.
 func widestRunOf(img *image.RGBA, c color.NRGBA) int {
 	want := color.RGBA{R: c.R, G: c.G, B: c.B, A: c.A}
 	b := img.Bounds()

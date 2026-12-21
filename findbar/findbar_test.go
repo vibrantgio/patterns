@@ -41,12 +41,11 @@ var schemes = []struct {
 	{"dark", tokens.PlatformDark},
 }
 
-// columnFill is the fill of the column the bar searches: the platform's
-// content plane, the fill a document column stands on.
+// The platform's content plane, the fill a document column stands on.
 func columnFill(c tokens.PlatformColors) color.NRGBA { return c.ControlBackground }
 
-// content is the column's content: a focusable area with its own tag, which
-// the bar gives the keyboard back to.
+// A stand-in for the column's content: a focusable area with its own tag,
+// which the bar gives the keyboard back to.
 type content struct{ tag *int }
 
 func (k content) layout(gtx layout.Context) layout.Dimensions {
@@ -61,8 +60,6 @@ func (k content) layout(gtx layout.Context) layout.Dimensions {
 	return layout.Dimensions{Size: size}
 }
 
-// window lays out the sidebar in its own fill and the column beside it, with
-// the bar over the column only.
 func window(c tokens.PlatformColors, bar, column layout.Widget) layout.Widget {
 	return func(gtx layout.Context) layout.Dimensions {
 		size := gtx.Constraints.Max
@@ -74,8 +71,6 @@ func window(c tokens.PlatformColors, bar, column layout.Widget) layout.Widget {
 	}
 }
 
-// liveBar is a live bar in a window under test: the state it is given, the
-// latest layout.Widget it emitted, and what its callbacks saw.
 type liveBar struct {
 	t       *testing.T
 	send    rx.Observer[findbar.State]
@@ -126,8 +121,6 @@ func newLiveBar(t *testing.T) *liveBar {
 	return b
 }
 
-// set hands the bar a state, waits for the bar to emit for it, and lays out
-// two frames.
 func (b *liveBar) set(st findbar.State) {
 	b.t.Helper()
 	b.mu.Lock()
@@ -172,7 +165,6 @@ func (b *liveBar) open(query string) {
 	b.set(findbar.State{Open: true, Opens: b.state.Opens + 1, Query: query})
 }
 
-// closeIfAsked closes the bar as a caller does when the bar asks to close.
 func (b *liveBar) closeIfAsked() {
 	b.t.Helper()
 	if b.closes > 0 {
@@ -197,12 +189,10 @@ func (b *liveBar) click(at f32.Point) {
 	b.frame()
 }
 
-// doneAt is the middle of Done: 48 by 20, 9 px in from the column's trailing
-// edge, 6 rows down in the bar.
+// Done is 48 by 20, 9 px in from the column's trailing edge, 6 rows down in
+// the bar.
 var doneAt = f32.Pt(float32(windowSize.X-9-24), 6+10)
 
-// The bar opens with the keyboard in its field. A second request with the
-// bar open gives the keyboard back to the field.
 func TestTheBarOpensWithTheKeyboardInItsField(t *testing.T) {
 	b := newLiveBar(t)
 	if b.inField() {
@@ -212,8 +202,6 @@ func TestTheBarOpensWithTheKeyboardInItsField(t *testing.T) {
 	if !b.inField() {
 		t.Fatal("the bar opened without the keyboard in its field")
 	}
-	// Move the keyboard to the content. An emission with no new request
-	// leaves it there, and a new request gives it to the field.
 	b.r.Source().Execute(key.FocusCmd{Tag: b.content.tag})
 	b.frame()
 	b.set(findbar.State{Open: true, Opens: b.state.Opens})
@@ -227,9 +215,6 @@ func TestTheBarOpensWithTheKeyboardInItsField(t *testing.T) {
 	}
 }
 
-// The bar can open holding a given query: the field holds it and reports
-// it, the count shows while the field holds the keyboard, and the previous
-// and next control is switched on.
 func TestTheBarOpensHoldingAGivenQuery(t *testing.T) {
 	b := newLiveBar(t)
 	b.open("Gio")
@@ -244,7 +229,6 @@ func TestTheBarOpensHoldingAGivenQuery(t *testing.T) {
 	if b.countAsk == asked {
 		t.Error("the field holds the keyboard and a query, and the bar did not ask for the count")
 	}
-	// An empty query on a later request keeps the field's text.
 	b.press(key.NameEscape, 0)
 	b.closeIfAsked()
 	before := len(b.changes)
@@ -254,8 +238,8 @@ func TestTheBarOpensHoldingAGivenQuery(t *testing.T) {
 	}
 }
 
-// The bar opens holding the query selected whole, with the caret at its
-// end, as a platform field selects its text when it takes the keyboard.
+// A platform field selects its text whole, with the caret at its end, when
+// it takes the keyboard.
 func TestTheBarOpensHoldingTheQuerySelectedWhole(t *testing.T) {
 	b := newLiveBar(t)
 	b.open("Gio")
@@ -271,8 +255,6 @@ func TestTheBarOpensHoldingTheQuerySelectedWhole(t *testing.T) {
 	}
 }
 
-// The count shows only while the field holds the keyboard: with the
-// keyboard in the content, the bar does not ask for it.
 func TestTheCountShowsOnlyWhileTheFieldHoldsTheKeyboard(t *testing.T) {
 	b := newLiveBar(t)
 	b.open("Gio")
@@ -289,8 +271,6 @@ func TestTheCountShowsOnlyWhileTheFieldHoldsTheKeyboard(t *testing.T) {
 	}
 }
 
-// Escape closes the bar and gives the keyboard back to the content, text
-// typed or none, and with the keyboard in the content too.
 func TestEscapeClosesTheBarAndGivesTheKeyboardBack(t *testing.T) {
 	b := newLiveBar(t)
 	for _, tc := range []struct {
@@ -317,14 +297,12 @@ func TestEscapeClosesTheBarAndGivesTheKeyboardBack(t *testing.T) {
 		}
 		b.closeIfAsked()
 	}
-	// With the bar closed, Escape is not the bar's.
 	b.press(key.NameEscape, 0)
 	if b.closes != 0 {
 		t.Errorf("Escape with the bar closed asked it to close %d times", b.closes)
 	}
 }
 
-// Done closes the bar and gives the keyboard back to the content.
 func TestDoneClosesTheBarAndGivesTheKeyboardBack(t *testing.T) {
 	b := newLiveBar(t)
 	b.open("Gio")
@@ -338,8 +316,6 @@ func TestDoneClosesTheBarAndGivesTheKeyboardBack(t *testing.T) {
 	}
 }
 
-// The caller closing the bar gives the keyboard back to the content when the
-// field holds it.
 func TestTheCallerClosingTheBarGivesTheKeyboardBack(t *testing.T) {
 	b := newLiveBar(t)
 	b.open("Gio")
@@ -349,7 +325,6 @@ func TestTheCallerClosingTheBarGivesTheKeyboardBack(t *testing.T) {
 	}
 }
 
-// Enter and Shift+Enter in the field step to the next and the previous match.
 func TestEnterStepsThroughTheMatches(t *testing.T) {
 	b := newLiveBar(t)
 	b.open("Gio")
@@ -360,8 +335,7 @@ func TestEnterStepsThroughTheMatches(t *testing.T) {
 	}
 }
 
-// frameAt draws the window in c with the bar in the state field, or with no
-// bar when field is nil.
+// A nil field draws no bar.
 func frameAt(t *testing.T, c tokens.PlatformColors, field *input.RenderState) *image.RGBA {
 	t.Helper()
 	shaper := tokens.DefaultTypography.DeterministicShaper()
@@ -388,8 +362,8 @@ func near(a, b color.NRGBA, tol int) bool {
 	return d(a.R, b.R) <= tol && d(a.G, b.G) <= tol && d(a.B, b.B) <= tol
 }
 
-// runs reads the row y of img from x0 to x1 inclusive as alternating runs of
-// columns on fill and off it, starting with the first column's kind.
+// x0 and x1 are both in the range. The runs alternate between columns on
+// fill and off it, starting with the first column's kind.
 func runs(img *image.RGBA, fill color.NRGBA, y, x0, x1 int) []int {
 	var out []int
 	prev, n := false, 0
@@ -405,8 +379,7 @@ func runs(img *image.RGBA, fill color.NRGBA, y, x0, x1 int) []int {
 	return append(out, n)
 }
 
-// offRows reads the column x of img from y0 to y1 inclusive and returns the
-// first and last row off fill.
+// y0 and y1 are both in the range.
 func offRows(img *image.RGBA, fill color.NRGBA, x, y0, y1 int) (first, last int) {
 	first, last = -1, -1
 	for y := y0; y <= y1; y++ {
@@ -420,10 +393,9 @@ func offRows(img *image.RGBA, fill color.NRGBA, x, y0, y1 int) (first, last int)
 	return first, last
 }
 
-// The bar stands over the column it searches and over no other, in that
-// column's fill with the seam under it, at the reference's rows, read at the
-// bar's middle row as in textedit-find-unfocused-{light,dark}.png: 31 rows of
-// fill and a 1 px seam; 7 clear columns, the field, 7, the previous and next
+// The expected rows and columns are the reference's, read at the bar's
+// middle row as in textedit-find-unfocused-{light,dark}.png: 31 rows of fill
+// and a 1 px seam; 7 clear columns, the field, 7, the previous and next
 // control 33 wide, 8, Done 48 wide, 9. The field is 22 rows with 5 above it,
 // the buttons 20 rows with 6 above them.
 func TestTheBarStandsOverTheColumnItSearchesOnly(t *testing.T) {
@@ -485,8 +457,8 @@ func TestTheBarStandsOverTheColumnItSearchesOnly(t *testing.T) {
 	}
 }
 
-// The seam is the measured one: Mail's hairline under its bar is #e6e6e6
-// light and #343434 dark over the column's #ffffff and #1e1e1e.
+// Mail's hairline under its bar is #e6e6e6 light and #343434 dark over the
+// column's #ffffff and #1e1e1e.
 func TestTheSeamIsMailsHairline(t *testing.T) {
 	for _, tc := range []struct {
 		c    tokens.PlatformColors
@@ -501,8 +473,6 @@ func TestTheSeamIsMailsHairline(t *testing.T) {
 	}
 }
 
-// The goldens: the bar over a column beside a sidebar, the field holding a
-// query with the keyboard in it and its count, in both schemes.
 func TestFindBarGolden(t *testing.T) {
 	for _, tc := range schemes {
 		t.Run(tc.name, func(t *testing.T) {

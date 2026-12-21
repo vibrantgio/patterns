@@ -1,40 +1,3 @@
-// Package navbar provides the Patterns Navbar pattern: a horizontal chrome
-// bar with three slots — a leading Brand, a centred row of Links, and
-// trailing Actions. The active link is marked with an underline in the
-// platform's selection colour.
-//
-// Navbar is a callable Go function consuming a components theme observable,
-// returning a stream of layout.Widget. Source is intentionally short and
-// free of opaque configuration — copy it into your own app and modify as
-// needed.
-//
-// "Centred" is approximate horizontally and exact vertically. The link
-// row is centred in the space that Brand and Actions leave over, not in
-// the bar: a wide Brand against narrow Actions pushes the links right of
-// the true centre by half the difference. Match the two slots' widths
-// when that matters. Vertically there is no approximation — all three
-// slots are measured with no minimum height and drawn so that each one's
-// own middle lands on the bar's middle, whatever height a slot brings. A
-// Brand that fills the height it is offered and draws at the top of it — a
-// plain column of text does — is centred here all the same.
-//
-// Link.Active and Link.OnClick are independent. Active only selects the
-// Primary underline, and a nil OnClick makes a link non-interactive and
-// drops it out of focus traversal — so an Active link with no OnClick
-// renders underlined and inert, which is usually a bug in the caller.
-//
-// There is no overflow behaviour: every Link renders on one line, and a
-// bar too narrow for its own contents clips rather than wrapping or
-// collapsing to a menu affordance.
-//
-// The bar is the window's toolbar band, and its height is the band's depth:
-// [pane.BandDp], 52 dp at every density. The reference measures this depth
-// from five toolbar windows: a 36 px control with 8 px above it and 8 px
-// below it. A caller that forces a larger minimum height gets a taller bar,
-// with the slots centred in it. The bar fills the width it is given. The bar
-// has no vertical inset of its own: each slot is centred in the band, so the
-// band leaves the space above and below its controls. The horizontal inset
-// is spacing S4.
 package navbar
 
 import (
@@ -62,53 +25,43 @@ import (
 	"github.com/vibrantgio/theme/typeset"
 )
 
-// Link is one entry in the navbar's link row. OnClick may be nil, in
-// which case the link is treated as non-interactive and does not
-// participate in focus traversal. Active selects the underline indicator
-// and is independent of OnClick.
+// A nil OnClick makes the link non-interactive and drops it out of focus
+// traversal. Active only selects the underline, so an Active link with no
+// OnClick renders underlined and inert, which is usually a bug in the
+// caller.
 type Link struct {
 	Title   string
 	OnClick func(gtx layout.Context)
 	Active  bool
 }
 
-// Props configures a Navbar. Brand is optional (a nil Brand collapses
-// the leading slot to zero width while preserving document order).
-// Actions entries that are nil are filtered before layout. Links may
+// A nil Brand collapses the leading slot to zero width while preserving
+// document order. Nil Actions entries are filtered before layout. Links may
 // be empty.
+//
+// The link row is centred in the space that Brand and Actions leave over,
+// not in the bar: match the two slots' widths when that matters. Every Link
+// renders on one line, and a bar too narrow for its own contents clips
+// rather than wrapping or collapsing to a menu.
 type Props struct {
 	Brand   layout.Widget
 	Links   []Link
 	Actions []layout.Widget
 
-	// Unemphasized draws the active link's mark the way the platform draws
-	// a selection in a window that is not frontmost: the unemphasized grey
-	// rather than the accent-following selection colour. The zero value is
+	// Draws the active link's mark in the unemphasized grey, as the platform
+	// draws a selection in a window that is not frontmost. The zero value is
 	// the frontmost window.
 	Unemphasized bool
 
-	// Shaper is an explicit per-instance override of the text shaper. Leave
-	// it nil in normal use: the navbar then shapes its link titles with the
-	// theme's shaper (Typography.Shaper()), which is built once for the
-	// process and shared by every component reading that typography — the
-	// cache lives behind the Typography value, so it survives the copy this
-	// component's map function makes of it. Set it only when this instance
-	// must shape with a different shaper than the theme provides.
-	//
-	// A shaper is not safe to use from two goroutines; Gio lays every
-	// layout.Widget out on the one goroutine that runs the event loop,
-	// which is what makes sharing it correct. See theme/tokens.Typography.Shaper.
+	// A nil Shaper means the theme's shaper (Typography.Shaper()). Set it only
+	// when this instance must shape with a different shaper than the theme
+	// provides.
 	Shaper *text.Shaper
 }
 
-// Navbar returns an rx.Observable[layout.Widget] that emits a new one
-// whenever any consumed theme token changes. Click handlers
-// fire for any Link whose OnClick is non-nil; interaction mirrors the
-// components/button model (widget.Clickable + semantic ops) per link.
+// A caller that forces a larger minimum height than the toolbar band's
+// depth gets a taller bar, with the slots centred in it.
 func Navbar(th rx.Observable[theme.Theme], props Props) rx.Observable[layout.Widget] {
-	// Flatten the nested theme observables into a concrete snapshot. The
-	// typography emission supplies both the SystemFont text style and the
-	// theme's cached shaper.
 	resolved := rx.SwitchMap(th, func(t theme.Theme) rx.Observable[resolvedTokens] {
 		return rx.Map(
 			rx.CombineLatest4(t.Platform, t.Spacing, t.Typography, t.Density),
@@ -127,8 +80,6 @@ func Navbar(th rx.Observable[theme.Theme], props Props) rx.Observable[layout.Wid
 	return rx.Defer(func() rx.Observable[layout.Widget] {
 		clicks := make([]widget.Clickable, len(props.Links))
 		return rx.Map(resolved, func(tok resolvedTokens) layout.Widget {
-			// Props.Shaper is an explicit override; the theme's shaper is
-			// the default.
 			shaper := props.Shaper
 			if shaper == nil {
 				shaper = tok.shaper
@@ -145,16 +96,8 @@ func Navbar(th rx.Observable[theme.Theme], props Props) rx.Observable[layout.Wid
 	})
 }
 
-// Render produces a layout.Widget for a navbar with pre-resolved
-// tokens and no event processing. Intended for golden-image testing
-// and static demonstrations; production code should use Navbar, which
-// reads both of the parameters below off the theme.
-//
-// title is the SystemFont role's whole text style — typeface, weight,
-// size and line height all reach the shaper — and d is the density whose
-// toolbar control height sets a link cell's height. Pass
-// tokens.DefaultTypography.SystemFont and tokens.Comfortable for the
-// default desktop look.
+// title is the SystemFont role's whole text style, and d is the density
+// whose toolbar control height sets a link cell's height.
 func Render(
 	shaper *text.Shaper,
 	props Props,
@@ -171,25 +114,22 @@ func Render(
 type resolvedTokens struct {
 	color   tokens.PlatformColors
 	spacing tokens.SpacingScale
-	title   tokens.TextStyle // the SystemFont role: typeface, weight, size, line height
-	density tokens.Density   // source of the link cell's height
-	shaper  *text.Shaper     // the theme's shaper; nil in the Render path
+	title   tokens.TextStyle
+	density tokens.Density // source of the link cell's height
+	shaper  *text.Shaper   // nil in the Render path
 }
 
-// underlineDp is the thickness of the Active link's indicator.
+// The thickness of the Active link's underline.
 const underlineDp = 2
 
 func drawNavbar(gtx layout.Context, shaper *text.Shaper, props Props, clicks []widget.Clickable, colors tokens.PlatformColors, sp tokens.SpacingScale, style tokens.TextStyle, d tokens.Density) layout.Dimensions {
 	size := gtx.Constraints.Constrain(image.Pt(gtx.Constraints.Max.X, gtx.Dp(unit.Dp(pane.BandDp))))
-	// A navigation bar is chrome, so it is drawn in the
-	// chrome material: the sidebar and toolbar fill, which in the light appearance
-	// is the content's white exactly and in the dark one a blue-grey
-	// lighter than the content.
+	// A navigation bar is chrome, so it is drawn in the chrome material: the
+	// sidebar and toolbar fill, which in the light appearance is the content's
+	// white exactly and in the dark one a blue-grey lighter than the content.
 	paint.FillShape(gtx.Ops, colors.SidebarMaterial, clip.Rect{Max: size}.Op())
 	gtx = typeset.WithFill(gtx, colors.SidebarMaterial)
 
-	// The bar has no vertical inset: centredRow centres each slot in the
-	// band. The horizontal inset is spacing S4.
 	inset := layout.Inset{
 		Left:  unit.Dp(sp.S4),
 		Right: unit.Dp(sp.S4),
@@ -207,12 +147,11 @@ func drawNavbar(gtx layout.Context, shaper *text.Shaper, props Props, clicks []w
 		)
 	})
 
-	// The bar's foot. Two flush regions, so the one above draws the
-	// hairline that says where it ends — once, inside its own bounds. It is
-	// what parts the bar from the content under it: in the light appearance
-	// the platform's chrome material IS the content's white, so without
-	// this line the two regions are one blank page. Drawn last, so a slot
-	// that overran its inset cannot erase it.
+	// The bar and the content are two flush regions, so the one above draws
+	// the hairline that says where it ends, once, inside its own bounds. In
+	// the light appearance the platform's chrome material is the content's
+	// white, so without this line the two regions are one blank page. Drawn
+	// last, so a slot that overran its inset cannot erase it.
 	seamH := max(gtx.Dp(unit.Dp(1)), 1)
 	if size.Y > seamH {
 		foot := image.Rect(0, size.Y-seamH, size.X, size.Y)
@@ -222,36 +161,29 @@ func drawNavbar(gtx layout.Context, shaper *text.Shaper, props Props, clicks []w
 	return layout.Dimensions{Size: size}
 }
 
-// centredRow lays the bar's three slots out on one shared centre line: the
-// brand packed against the leading edge, the actions against the trailing
-// edge, and the links in the middle of what those two leave over.
+// The centre line is arithmetic rather than an alignment flag. A Flex hands
+// its children the row's own minimum on the cross axis, and a slot that
+// honours a minimum it was never meant to fill (a column of text is the
+// usual one) comes back the full height of the bar and then draws itself at
+// the top of it. A Flex also centres on its tallest child rather than on
+// the row, so a bar given more height than its contents need centres them
+// on a line that is not the bar's.
 //
-// The line is arithmetic rather than an alignment flag, and that is the whole
-// point of the function. A Flex hands its children the row's own minimum on
-// the cross axis, and a slot that honours a minimum it was never meant to
-// fill — a column of text is the usual one — comes back the full height of
-// the bar and then draws itself at the top of it, well above everything it
-// was supposed to be level with. A Flex also centres on its tallest child
-// rather than on the row, so a bar given more height than its contents need
-// centres them on a line that is not the bar's.
-//
-// Here every slot is measured with no cross minimum at all, so what comes
-// back is the height the slot actually wanted, and a slot dy tall is drawn at
-// h/2 - dy/2, which puts its own middle — top + dy/2 — on the row's middle
-// exactly, for every height, odd or even, and even for a slot taller than the
-// row it is in. Written the other way round, as half of what is left over,
-// the same line is a point out on odd heights and a point out the other way
-// on a slot that overflows.
+// Here every slot is measured with no cross minimum, and a slot dy tall is
+// drawn at h/2 - dy/2, which puts its own middle on the row's middle
+// exactly, for every height, odd or even, and even for a slot taller than
+// the row. Written as half of what is left over, the same line is a point
+// out on odd heights and a point out the other way on a slot that
+// overflows.
 //
 // Slots are measured in document order, each offered only what the ones
-// before it left, so that is also the order they keep their width in when the
-// bar is too narrow for all three: the brand is the last to be squeezed. The
-// order they are recorded in is document order too, which is the order focus
-// traverses them.
+// before it left, so the brand is the last to be squeezed when the bar is
+// too narrow for all three. They are recorded in document order too, which
+// is the order focus traverses them.
 //
-// A slot's offset is decided only after every slot is measured, so each slot
-// is laid out with an [attachment.Surfaces] of its own, and its surfaces are
-// placed once the slot is placed (see [attachment.PlaceSurfacesAt]).
+// A slot's offset is decided only after every slot is measured, so each
+// slot is laid out with an [attachment.Surfaces] of its own, and its
+// surfaces are placed once the slot is placed.
 func centredRow(gtx layout.Context, brand, links, actions layout.Widget) layout.Dimensions {
 	width, h := gtx.Constraints.Max.X, gtx.Constraints.Max.Y
 	var (
@@ -290,9 +222,8 @@ func brandSlot(w layout.Widget) layout.Widget {
 	return w
 }
 
-// emptyWidget takes no room at all. A nil Brand collapses the leading slot
-// this way, which leaves the links centred in the whole bar rather than in
-// what a zero-width slot left over — the same thing, arithmetically.
+// A nil Brand collapses the leading slot to this, which leaves the links
+// centred in the whole bar.
 func emptyWidget(layout.Context) layout.Dimensions {
 	return layout.Dimensions{}
 }
@@ -313,14 +244,9 @@ func linksRow(shaper *text.Shaper, links []Link, clicks []widget.Clickable, mark
 	}
 }
 
-// actionsRow lays the actions out one after the other, S2 apart, each
-// centred on the row's height, as a horizontal layout.Flex aligned to the
-// middle places them.
-//
 // An action's offset across the row is decided only after every action is
-// measured, so each action is laid out with an [attachment.Surfaces] of its own,
-// and its surfaces are placed once the action is placed (see
-// [attachment.PlaceSurfacesAt]).
+// measured, so each action is laid out with an [attachment.Surfaces] of its
+// own, and its surfaces are placed once the action is placed.
 func actionsRow(actions []layout.Widget, sp tokens.SpacingScale) layout.Widget {
 	return func(gtx layout.Context) layout.Dimensions {
 		var (
@@ -371,12 +297,9 @@ func clickFor(clicks []widget.Clickable, i int) *widget.Clickable {
 	return &clicks[i]
 }
 
-// activeMark is the colour an active link's underline is drawn in: the
-// platform's selection colour, which follows the accent, or its unemphasized
-// grey where the window is not the frontmost one. The platform marks where
-// the user is with the same colour it fills a selected row with; the mark is
-// a line here because a tab strip and a navbar mark a title rather than a
-// row.
+// The platform marks where the user is with the same colour it fills a
+// selected row with; the mark is a line here because a tab strip and a
+// navbar mark a title rather than a row.
 func activeMark(colors tokens.PlatformColors, unemphasized bool) color.NRGBA {
 	if unemphasized {
 		return colors.UnemphasizedSelectedContentBackground
@@ -384,16 +307,12 @@ func activeMark(colors tokens.PlatformColors, unemphasized bool) color.NRGBA {
 	return colors.SelectedContentBackground
 }
 
-// linkWidget renders a single link as a cell of the density's toolbar
-// control height: 36 dp, which is what the band leaves between its 8 dp
-// above and 8 dp below. A title line taller than that makes the cell taller.
-// The title is centred in the part of the cell above the underline slot, and
-// S3 pads it horizontally. The cell width is
+// The cell is the density's toolbar control height: 36 dp, which is what
+// the band leaves between its 8 dp above and 8 dp below. The cell width is
 // at least 2×S3 so the Active underline is visible even when the title
 // rasterises to zero width, which an empty Link.Title does. Links are
-// adjacent cells in a row, so their hit area stays the cell bounds
-// (extension would steal a neighbour's slop). The underline itself is
-// [activeMark].
+// adjacent cells in a row, so their hit area stays the cell bounds: an
+// extension would steal a neighbour's slop.
 func linkWidget(shaper *text.Shaper, l Link, click *widget.Clickable, mark color.NRGBA, colors tokens.PlatformColors, sp tokens.SpacingScale, style tokens.TextStyle, d tokens.Density) layout.Widget {
 	return func(gtx layout.Context) layout.Dimensions {
 		inner := func(gtx layout.Context) layout.Dimensions {

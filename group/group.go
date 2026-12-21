@@ -1,37 +1,3 @@
-// Package group provides the Patterns Group pattern: a hairline drawn
-// around related components so the eye chunks them, optionally titled.
-//
-// A group divides the page. It is drawn at the level of the surface it is
-// in and takes that surface's own fill — it paints nothing inside itself,
-// only the line at its edge — so it raises nothing: what a group holds
-// stands on the surface the group is in. The hairline is the seam of two
-// regions that share one fill: the platform's separator, black or white at
-// a tenth laid over that fill, which is the understated line the platform
-// draws and not the 3:1 mark a graphic carrying meaning owes.
-//
-// A group is drawn in no role. It is not operated, so it has no emphasis to
-// speak with, and a role-coloured hairline would borrow the accent's
-// grammar for something the user never chose.
-//
-// A group may hold a card; it never holds another group. Which of the two
-// a developer reaches for answers one question: am I dividing the page, or
-// singling something out?
-//
-// Group is a callable Go function consuming a components theme observable
-// and returning a stream of layout.Widget. The source is intentionally
-// short and free of opaque configuration — copy it into your own app and
-// modify as needed.
-//
-// Apart from its own title a group draws no text: the Content slots are
-// caller-supplied layout.Widgets, so the typeface of anything inside a
-// group is settled by whoever builds them. Nil slots are dropped from the
-// stack entirely, and the S3 gaps fall only between the slots that
-// survive.
-//
-// The group fills the constraints it is given rather than shrinking to its
-// content — it reports gtx.Constraints.Max as its size — so a Group handed
-// a full-height column takes the whole column. Constrain it yourself, or
-// set Props.Fit to make it as tall as what it holds.
 package group
 
 import (
@@ -54,63 +20,47 @@ import (
 	"github.com/vibrantgio/theme/typeset"
 )
 
-// Props configures a Group.
 type Props struct {
-	// Title names what the group holds. Empty leaves the group without a
-	// title and its hairline unbroken.
-	//
-	// It is drawn top-leading, inside the hairline, as the first row of
-	// the group's own stack — the platform's current idiom for a section
-	// header over a bordered container. A title cut into the top line is
-	// the fieldset legend's idiom, which has no native counterpart here
-	// and does not survive a Lg corner radius.
+	// Empty leaves the group without a title and its hairline unbroken. The
+	// title is drawn top-leading, inside the hairline: the platform's current
+	// idiom for a section header over a bordered container. A title cut into
+	// the top line is the fieldset legend's idiom, which has no native
+	// counterpart here and does not survive a Lg corner radius.
 	Title string
 
-	// Count is the number of things the group holds, as the text to show
-	// after the title, an S2 gap apart. Empty shows no count, and a group
-	// without a Title shows no count either.
-	//
-	// The count is set in the title's style at the regular weight, in the
-	// platform's secondary label colour. A title too long for the row is
-	// cut short before the count, so the count always shows.
+	// Shown after the title, an S2 gap apart, in the title's style at the
+	// regular weight. Empty shows no count, and a group without a Title shows
+	// no count either. A title too long for the row is cut short before the
+	// count, so the count always shows.
 	Count string
 
-	// Content is what the group holds, stacked top to bottom under the
-	// title with S3 gaps. Nil entries are dropped.
+	// Nil entries are dropped, and the S3 gaps fall only between the entries
+	// that remain.
 	Content []layout.Widget
 
-	// Scroll is content that scrolls, laid out under the title and the
-	// Content slots. Its frame runs from there to the group's bottom edge,
-	// across the group's full width, and the group clips it inside the
-	// hairline. A bar that Scroll draws at its frame's trailing edge thus
-	// stands at the group's edge, beside the scrolled content only.
+	// Scroll's frame runs from under the title and the Content slots to the
+	// group's bottom edge, across the group's full width, and the group clips
+	// it inside the hairline. A bar that Scroll draws at its frame's trailing
+	// edge thus stands at the group's edge, beside the scrolled content only.
 	//
-	// pad is the group's padding around the frame's content. Scroll insets
-	// what it scrolls by pad, so the padding is inside the scrolled content
-	// and moves with it, and the group insets everything it holds the same.
-	// Nil is no scrolled content.
+	// pad is the group's padding around the frame's content. Scroll insets what
+	// it scrolls by pad, so the padding is inside the scrolled content and moves
+	// with it. Nil is no scrolled content.
 	Scroll func(gtx layout.Context, pad layout.Inset) layout.Dimensions
 
-	// Fit makes the group as tall as its title and Content need, up to the
-	// constraints' maximum height, and the group reports that height. A
-	// group with Scroll ignores Fit: it fills the constraints.
+	// Without Fit the group fills the constraints it is given, so a group
+	// handed a full-height column takes the whole column. A group with Scroll
+	// ignores Fit: it fills the constraints.
 	Fit bool
 
-	// Shaper is an explicit per-instance override of the text shaper.
-	// Leave it nil in normal use: the group then shapes its title with the
-	// theme's shaper, which is built once for the process and shared by
-	// every component reading that typography.
-	//
-	// A shaper is not safe to use from two goroutines; Gio lays every
-	// layout.Widget out on the one goroutine that runs the event loop,
-	// which is what makes sharing it correct.
+	// A nil Shaper means the theme's shaper. Set it only when this instance
+	// must shape with a different shaper than the theme provides.
 	Shaper *text.Shaper
 
-	// Surface is the opaque fill the group is drawn on. The platform's
-	// separator is a coverage rather than a colour, so the hairline is
-	// flattened onto this before it is painted; a group inside a card or a
-	// dialog states that fill here. The zero value — no colour — is the
-	// content.
+	// The opaque fill the group is drawn on. The platform's separator is a
+	// coverage rather than a colour, so the hairline is flattened onto this
+	// fill before it is painted; a group inside a card or a dialog states that
+	// fill here. The zero value is the content.
 	Surface color.NRGBA
 }
 
@@ -119,11 +69,9 @@ type resolvedTokens struct {
 	spacing tokens.SpacingScale
 	radius  tokens.RadiusScale
 	title   tokens.TextStyle
-	shaper  *text.Shaper // the theme's shaper; nil in the Render path
+	shaper  *text.Shaper // nil in the Render path
 }
 
-// Group returns an rx.Observable[layout.Widget] that emits a new one
-// whenever any consumed theme token changes.
 func Group(th rx.Observable[theme.Theme], props Props) rx.Observable[layout.Widget] {
 	resolved := rx.SwitchMap(th, func(t theme.Theme) rx.Observable[resolvedTokens] {
 		return rx.Map(
@@ -149,18 +97,11 @@ func Group(th rx.Observable[theme.Theme], props Props) rx.Observable[layout.Widg
 	})
 }
 
-// TitleStyle reports the text style a group's title is set in: the Section
-// heading role.
 func TitleStyle(t tokens.Typography) tokens.TextStyle { return t.SectionHeading }
 
-// Render produces a layout.Widget for a group with pre-resolved tokens.
-// Intended for golden-image testing and static demonstrations; production
-// code should use Group.
-//
-// title is the Section heading role's whole text style — typeface, weight, size
-// and line height all reach the shaper, exactly as they do on the live
-// path. A group with no Title never asks the shaper anything, so a nil
-// shaper is only an error for a group that has one.
+// title is the Section heading role's whole text style. A group with no
+// Title never asks the shaper anything, so a nil shaper is only an error
+// for a group that has one.
 func Render(
 	shaper *text.Shaper,
 	props Props,
@@ -249,14 +190,9 @@ func draw(
 	return layout.Dimensions{Size: size}
 }
 
-// titleWidget draws the group's own title: the Section heading role in the
-// platform's label colour, MEASURED in reference/macos/controls.md from
-// System Settings' group titles. It is not the accent, because a group is
-// drawn in no role.
-//
-// A non-empty count follows the title after gapPx, at the regular weight
-// and in countFg. The count is measured first, and the title gets the width
-// that is left.
+// The label colour is MEASURED in the stored reference, controls.md, from
+// System Settings' group titles. The title is not the accent, because a
+// group is drawn in no role.
 func titleWidget(shaper *text.Shaper, s, count string, style tokens.TextStyle, gapPx int, foreground, countFg, plane color.NRGBA) layout.Widget {
 	return func(gtx layout.Context) layout.Dimensions {
 		// Min is dropped so the text reports what it drew rather than the
@@ -289,8 +225,6 @@ func titleWidget(shaper *text.Shaper, s, count string, style tokens.TextStyle, g
 	}
 }
 
-// stack lays out the non-nil children top-to-bottom with a gap of gapPx
-// pixels between adjacent children. Nil children are skipped.
 func stack(gtx layout.Context, gapPx int, children ...layout.Widget) layout.Dimensions {
 	ws := make([]layout.Widget, 0, len(children)*2)
 	for _, c := range children {
@@ -335,7 +269,6 @@ func inset(gtx layout.Context, in layout.Inset, w layout.Widget) layout.Dimensio
 	return in.Layout(attachment.AvailableRoomAt(gtx, off), w)
 }
 
-// gapWidget reserves gapPx vertical pixels and zero horizontal space.
 func gapWidget(gapPx int) layout.Widget {
 	return func(gtx layout.Context) layout.Dimensions {
 		return layout.Dimensions{Size: image.Pt(0, gapPx)}

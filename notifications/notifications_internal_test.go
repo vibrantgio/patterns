@@ -46,11 +46,6 @@ func driveFrameAt(w layout.Widget, ops *op.Ops, r *gioinput.Router, size image.P
 	r.Frame(ops)
 }
 
-// TestRequestAddsAndExpiredRetires pins the queue's core invariant on the
-// model rather than on a hidden queue: a request grows the queue by one
-// and the Expired that names the notification returns it to its prior
-// length. The queue is a value, so this is the reducer's behavior, not the
-// renderer's.
 func TestRequestAddsAndExpiredRetires(t *testing.T) {
 	var q Queue
 	if q.Len() != 0 {
@@ -94,10 +89,6 @@ func TestRequestAddsAndExpiredRetires(t *testing.T) {
 	}
 }
 
-// TestQueueDoesNotAliasPreviousModels pins the reason Queue is a value: a
-// model captured before a notification arrived must still show what was on
-// screen then. Both Add and Remove allocate at exactly their own length, so
-// neither the old slice nor a caller holding Items can be written through.
 func TestQueueDoesNotAliasPreviousModels(t *testing.T) {
 	var q Queue
 	q, _ = q.Add(Request(toast.Info, "one"))
@@ -112,18 +103,14 @@ func TestQueueDoesNotAliasPreviousModels(t *testing.T) {
 		t.Errorf("Add wrote through Items of the previous Queue: %+v", beforeItems)
 	}
 
-	// An append by a caller holding Items must not reach into the queue.
 	_ = append(beforeItems, Notification{Text: "smuggled"}) //nolint:gocritic // the point of the test
 	if len(before.Items()) != 1 || before.Items()[0].Text != "one" {
 		t.Errorf("a caller's append reached into the Queue: %+v", before.Items())
 	}
 }
 
-// TestExpireEmitsExpiredAfterTheLifetime is how time enters the loop: the
-// command is a timer that emits one Expired and completes, so the removal is
-// a message the reducer sees like any other. It runs on a command goroutine,
-// which is also the point — nothing about raising or retiring a notification
-// requires the frame.
+// The test runs on a command goroutine: nothing about raising or retiring a
+// notification requires the frame.
 func TestExpireEmitsExpiredAfterTheLifetime(t *testing.T) {
 	const lifetime = 50 * time.Millisecond
 	got := make(chan mvu.Message, 4)
@@ -153,9 +140,6 @@ func TestExpireEmitsExpiredAfterTheLifetime(t *testing.T) {
 	}
 }
 
-// TestColumnRendersTheModelQueue confirms the render path is driven by
-// Props.Notifications and nothing else: a new queue re-emits the
-// layout.Widget.
 func TestColumnRendersTheModelQueue(t *testing.T) {
 	send, queue := rx.Subject[[]Notification](0, 1)
 	send.Next(nil)
@@ -197,8 +181,6 @@ func TestColumnRendersTheModelQueue(t *testing.T) {
 	}
 }
 
-// TestColumnWithNoNotificationsRendersEmpty pins that a Props naming no
-// queue is legal, compiles, and shows nothing.
 func TestColumnWithNoNotificationsRendersEmpty(t *testing.T) {
 	obs := Column(rx.Of(theme.Default()), Props{
 		Position: TopRight,
@@ -225,10 +207,6 @@ func TestColumnWithNoNotificationsRendersEmpty(t *testing.T) {
 	}
 }
 
-// TestFadeAlphaWalksTheLifetime pins the one thing the frame still decides.
-// The alpha is derived from Notification.At and gtx.Now, never stored, and it
-// holds at 0 past expiry — the layout.Widget does not prune, it waits for the
-// model.
 func TestFadeAlphaWalksTheLifetime(t *testing.T) {
 	const lifetime = 1000 * time.Millisecond
 	const fade = 400 * time.Millisecond
@@ -254,18 +232,11 @@ func TestFadeAlphaWalksTheLifetime(t *testing.T) {
 		})
 	}
 
-	// A zero At is the Render path and any hand-built Notification: no fade
-	// at all.
 	if a := fadeAlpha(time.Time{}, lifetime, fade, at.Add(5*lifetime)); a != 1 {
 		t.Errorf("alpha for a zero At = %v; want 1.0 (fading disabled)", a)
 	}
 }
 
-// TestAnExpiredNotificationPaintsNothing is the pixel half of the claim
-// above: the layout.Widget no longer prunes, so a notification whose lifetime
-// has run stays in the queue until Expired lands — and for that window it must
-// be invisible, not merely faint. The frame it produces is byte-identical to
-// an empty column's.
 func TestAnExpiredNotificationPaintsNothing(t *testing.T) {
 	shaper := tokens.DefaultTypography.DeterministicShaper()
 	props := Props{Position: TopRight, Shaper: shaper}
@@ -295,19 +266,14 @@ func TestAnExpiredNotificationPaintsNothing(t *testing.T) {
 	}
 }
 
-// toastBounds returns the rectangle enclosing every pixel img paints in
-// any of cs. A toast's surface is one flat, opaque, axis-aligned rectangle
-// at the zero radius these tests render with, so its extent can be read
-// back off the image and held against the anchor that placed it: pass the
-// fill together with the status's edge for a toast's whole rectangle, or
-// the edge alone to find one toast inside a column of them.
+// A toast's surface is one flat, opaque, axis-aligned rectangle at the zero
+// radius these tests render with, so its extent can be read back off the
+// image: pass the fill together with the status's edge for a toast's whole
+// rectangle, or the edge alone to find one toast inside a column of them.
 //
 // The match carries a tolerance of one step per channel, because the fill
 // reaches the framebuffer through a rasteriser and demanding the exact byte
-// would be asserting its arithmetic rather than the geometry. Nothing is
-// grown back: a toast carries no outline since the inverse fill separates
-// it, so the fill and the edge reach the surface's outermost row and column
-// themselves.
+// would be asserting its arithmetic rather than the geometry.
 func toastBounds(img *image.RGBA, cs ...color.NRGBA) image.Rectangle {
 	var box image.Rectangle
 	r := img.Bounds()
@@ -346,13 +312,9 @@ func nearColor(got color.RGBA, want color.NRGBA) bool {
 		off(got.R, want.R) <= 1 && off(got.G, want.G) <= 1 && off(got.B, want.B) <= 1
 }
 
-// TestAnchorsPlaceTheColumn pins in pixels where each Position puts the
-// column on one frame: the four corners hug their two edges by the spacing
-// scale's edge margin, and the bottom-centre anchor hugs the bottom edge
-// with the same air on both sides of the column. The corners are measured
-// alongside the centre on purpose — the centre was added to a decision the
-// corners share, so a test that only measured the new anchor would not
-// notice it moving the old ones.
+// The corners are measured alongside the centre on purpose: the centre was
+// added to a decision the corners share, so a test that only measured the
+// new anchor would not notice it moving the old ones.
 func TestAnchorsPlaceTheColumn(t *testing.T) {
 	shaper := tokens.DefaultTypography.DeterministicShaper()
 	tok := intTok()
@@ -398,22 +360,16 @@ func TestAnchorsPlaceTheColumn(t *testing.T) {
 	}
 }
 
-// TestBottomCenterStacksUpwardFromTheEdge is the half of the centred anchor
-// the single-toast measurement cannot see: with two queued, the newest is
-// the one against the bottom edge, the older stands one gap above it, and
-// both share the column — the column grows away from the edge it is anchored
-// to, exactly as the bottom corners' does.
 func TestBottomCenterStacksUpwardFromTheEdge(t *testing.T) {
 	shaper := tokens.DefaultTypography.DeterministicShaper()
 	tok := intTok()
 	edge, gap := int(tok.spacing.S4), int(tok.spacing.S2)
 
-	// Two status roles, so the two toasts are told apart by their own
-	// leading edge rather than by where the test expects to find them.
-	// Their fill is the one inverse surface and says nothing about which is
-	// which, so each is found by its edge — which spans that toast's full
-	// height at its leading side, and so reports where it stands and how
-	// tall it is. The column's width is read from everything together.
+	// Two status roles, so the two toasts are told apart by their own leading
+	// edge rather than by where the test expects to find them. Each is found by
+	// its edge, which spans that toast's full height at its leading side, and
+	// so reports where it stands and how tall it is. The column's width is read
+	// from everything together.
 	queued := []Notification{
 		{ID: 1, Status: toast.Info, Text: "Rescanned: 2 notes"},
 		{ID: 2, Status: toast.Error, Text: "Vault is unreadable"},
@@ -447,8 +403,8 @@ func TestBottomCenterStacksUpwardFromTheEdge(t *testing.T) {
 	}
 }
 
-// TestLifetimeOfPrefersTheNotification pins the resolution order that keeps
-// the expiry timer and the fade reading the same number.
+// The resolution order keeps the expiry timer and the fade reading the same
+// number.
 func TestLifetimeOfPrefersTheNotification(t *testing.T) {
 	own := Notification{Lifetime: time.Second}
 	if got := lifetimeOf(own, Props{Lifetime: time.Minute}); got != time.Second {
@@ -462,13 +418,10 @@ func TestLifetimeOfPrefersTheNotification(t *testing.T) {
 	}
 }
 
-// TestNotifyOutsideAFrameIsHarmless documents the one thing no test in this
-// organization can assert: mvu's MessageOp collector is registered by
-// mvu.Window on the frame's own *op.Ops and is unreachable from outside mvu
-// (components/input's textfield test says the same and uses OnChange as its
-// proxy). So this pins the failure mode instead — an Add against a buffer no
-// frame is collecting drops the message silently rather than panicking, which
-// is exactly the trap Notify's doc names.
+// mvu's MessageOp collector is registered by mvu.Window on the frame's own
+// *op.Ops and is unreachable from outside mvu. So this pins the failure mode
+// instead: an Add against a buffer no frame is collecting drops the message
+// silently rather than panicking, which is the trap Notify's doc names.
 func TestNotifyOutsideAFrameIsHarmless(t *testing.T) {
 	ops := new(op.Ops)
 	gtx := layout.Context{

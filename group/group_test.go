@@ -35,18 +35,15 @@ var (
 	sharpRadius = tokens.RadiusScale{}
 )
 
-// defaultShaper returns the shaper every golden here draws with: the
-// default typography's faces pinned, system fonts off, so the stored
-// images are the same on every machine.
+// The default typography's faces are pinned and system fonts are off, so
+// the stored images are the same on every machine.
 func defaultShaper(t *testing.T) *text.Shaper {
 	t.Helper()
 	return tokens.DefaultTypography.DeterministicShaper()
 }
 
-// textSlot returns a content layout.Widget that draws s in the given role. A group
-// draws no text but its own title, so everything it holds is caller-built.
-//
-// ASCII only — no symbol reaches a stored image.
+// A group draws no text but its own title, so everything it holds is
+// caller-built. ASCII only, so no symbol reaches a stored image.
 func textSlot(shaper *text.Shaper, style tokens.TextStyle, c color.NRGBA, maxLines int, s string) layout.Widget {
 	return func(gtx layout.Context) layout.Dimensions {
 		m := op.Record(gtx.Ops)
@@ -60,7 +57,6 @@ func textSlot(shaper *text.Shaper, style tokens.TextStyle, c color.NRGBA, maxLin
 	}
 }
 
-// content is the pair of layout.Widget values every group case holds.
 func content(t *testing.T, c tokens.PlatformColors) []layout.Widget {
 	t.Helper()
 	shaper := defaultShaper(t)
@@ -72,7 +68,7 @@ func content(t *testing.T, c tokens.PlatformColors) []layout.Widget {
 	}
 }
 
-// scene renders w onto the surface the group is in, so the hairline has the
+// The scene paints the surface the group is in, so the hairline has the
 // fill it was derived against on both of its sides.
 func scene(w layout.Widget, margin int, bgColor color.NRGBA) layout.Widget {
 	return func(gtx layout.Context) layout.Dimensions {
@@ -81,10 +77,8 @@ func scene(w layout.Widget, margin int, bgColor color.NRGBA) layout.Widget {
 	}
 }
 
-// TestGroupGolden records or diffs the canonical group renders in both
-// schemes, with a title and without. The scene fills the content surface so the
-// group's interior and its surroundings are one fill, which is the whole
-// point of the pattern: only the hairline says where it ends.
+// The scene fills the content surface so the group's interior and its
+// surroundings are one fill: only the hairline says where the group ends.
 func TestGroupGolden(t *testing.T) {
 	cases := []struct {
 		name   string
@@ -109,10 +103,6 @@ func TestGroupGolden(t *testing.T) {
 	}
 }
 
-// TestGroupPaintsNothingInside is the ruling in pixels: a group takes the
-// fill of the surface it is in and paints nothing there, so a pixel inside
-// its bounds and away from its content is the surface's own fill, byte for
-// byte, in either scheme.
 func TestGroupPaintsNothingInside(t *testing.T) {
 	for _, tc := range []struct {
 		name   string
@@ -135,9 +125,6 @@ func TestGroupPaintsNothingInside(t *testing.T) {
 	}
 }
 
-// TestGroupHairlineIsTheSeam holds the mapping in pixels: the line at the
-// group's edge is the platform's separator flattened onto the surface the
-// group is in, and not the 3:1 mark a graphic carrying meaning would owe.
 func TestGroupHairlineIsTheSeam(t *testing.T) {
 	for _, tc := range []struct {
 		name   string
@@ -163,9 +150,8 @@ func TestGroupHairlineIsTheSeam(t *testing.T) {
 	}
 }
 
-// TestGroupTitleChangesPixels confirms the title is drawn: a group without
-// a title and one with a title differ, so a Title that never reached the shaper
-// cannot pass silently.
+// A group without a title and one with a title differ, so a Title that
+// never reached the shaper cannot pass silently.
 func TestGroupTitleChangesPixels(t *testing.T) {
 	c := tokens.PlatformLight
 	shaper := defaultShaper(t)
@@ -180,9 +166,6 @@ func TestGroupTitleChangesPixels(t *testing.T) {
 	}
 }
 
-// TestGroupCountAlwaysShows confirms that a title too long for the row is
-// cut short before the count: the row with the count differs from the row
-// without it, so the count reached the frame.
 func TestGroupCountAlwaysShows(t *testing.T) {
 	// The title and the count are told apart by hue, so the test reads
 	// where each one is drawn.
@@ -194,7 +177,6 @@ func TestGroupCountAlwaysShows(t *testing.T) {
 		tokens.Spacing, sharpRadius, tokens.DefaultTypography.SectionHeading)
 	img := golden.Capture(t, frameSize, scene(counted, marginPx, c.ControlBackground))
 
-	// The row inside the group's padding.
 	left := marginPx + int(tokens.Spacing.S4)
 	right := frameW - marginPx - int(tokens.Spacing.S4)
 	countMin, countMax, titleMax := frameW, -1, -1
@@ -223,10 +205,6 @@ func TestGroupCountAlwaysShows(t *testing.T) {
 	}
 }
 
-// TestGroupScrollFrameReachesTheEdge checks the frame the group gives its
-// scrolled content: it starts under the title, it reaches the hairline on the
-// trailing side and at the bottom, it never covers the hairline, and its pad
-// is the group's padding with the S3 gap on top.
 func TestGroupScrollFrameReachesTheEdge(t *testing.T) {
 	c := tokens.PlatformLight
 	mark := color.NRGBA{R: 0xff, A: 0xff}
@@ -278,8 +256,6 @@ func TestGroupScrollFrameReachesTheEdge(t *testing.T) {
 	}
 }
 
-// TestGroupTitleIsTheSectionHeadingRole pins the role a group's title is set
-// in: the Section heading role, whole, from the typography it is given.
 func TestGroupTitleIsTheSectionHeadingRole(t *testing.T) {
 	typ := tokens.DefaultTypography
 	if got := group.TitleStyle(typ); got != typ.SectionHeading {
@@ -287,8 +263,6 @@ func TestGroupTitleIsTheSectionHeadingRole(t *testing.T) {
 	}
 }
 
-// A group with Fit is as tall as its padding and its content, and it lays
-// its content out once in the frame.
 func TestGroupFitIsAsTallAsItsContent(t *testing.T) {
 	calls := 0
 	row := func(gtx layout.Context) layout.Dimensions {

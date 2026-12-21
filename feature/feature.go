@@ -1,26 +1,3 @@
-// Package feature provides the Patterns Feature pattern: an icon-title-body
-// grid laid out as `Columns × N`, suitable for a marketing or onboarding
-// "features" section.
-//
-// Feature is a callable Go function consuming a components theme observable,
-// returning a stream of layout.Widget. The source is intentionally short and
-// free of opaque configuration — copy it into your own app and modify as
-// needed.
-//
-// Layout: an S6 outer inset. The grid lays Items into rows of `Columns`
-// equal-width, equal-height cells (the last row pads with empty cells),
-// separated by an S5 gap horizontally between cells and vertically
-// between rows. In a row the titles share one top line and the bodies
-// start on one line under the tallest title, so a wrapping title does
-// not shove its own body down alone. Each cell stacks (top to bottom)
-// an optional icon sized to an S8 × S8 square, the Title in
-// the Title2 role in Label, and the Body in the Callout role in
-// SecondaryLabel.
-//
-// The Icon slot is opaque — callers supply any layout.Widget. No
-// responsive collapse from `Columns` to a smaller column count on narrow
-// viewports is provided; render at a width that fits `Columns × cell` or
-// adopt a caller-side breakpoint.
 package feature
 
 import (
@@ -41,64 +18,48 @@ import (
 	"github.com/vibrantgio/theme/typeset"
 )
 
-// defaultColumns is the column count used when Props.Columns is zero.
 const defaultColumns = 3
 
-// Item describes a single grid cell.
 type Item struct {
-	// Icon is an optional leading visual rendered at the top of the cell,
-	// sized to an S8 × S8 square. nil omits the icon row entirely.
+	// Drawn in an S8 × S8 square at the top of the cell. A nil Icon omits the
+	// icon row.
 	Icon layout.Widget
 
-	// Title is drawn in the Title2 role in Label.
+	// Drawn in the Title2 role in Label.
 	Title string
 
-	// Body is drawn in the Callout role in SecondaryLabel.
+	// Drawn in the Callout role in SecondaryLabel.
 	Body string
 }
 
-// Props configures a Feature grid.
 type Props struct {
-	// Columns is the number of cells per row. Zero defaults to 3.
+	// Zero means 3. The grid does not collapse to fewer columns on a narrow
+	// width: render it at a width that fits Columns cells, or choose the column
+	// count in the caller.
 	Columns int
 
-	// Items is the ordered list of cells. Length 0 renders an empty grid.
+	// An empty Items renders an empty grid.
 	Items []Item
 
-	// Shaper is an explicit per-instance override of the text shaper. Leave
-	// it nil in normal use: the grid then shapes its titles and bodies with
-	// the theme's shaper (Typography.Shaper()), which is built once for the
-	// process and shared by every component reading that typography — the
-	// cache lives behind the Typography value, so it survives the copy this
-	// component's map function makes of it. Set it only when this instance
-	// must shape with a different shaper than the theme provides.
-	//
-	// A shaper is not safe to use from two goroutines; Gio lays every
-	// layout.Widget out on the one goroutine that runs the event loop,
-	// which is what makes sharing it correct. See theme/tokens.Typography.Shaper.
+	// A nil Shaper means the theme's shaper (Typography.Shaper()). Set it only
+	// when this instance must shape with a different shaper than the theme
+	// provides.
 	Shaper *text.Shaper
 }
 
 type resolvedTokens struct {
 	color   tokens.PlatformColors
 	spacing tokens.SpacingScale
-	title   tokens.TextStyle // the Title2 role: typeface, weight, size, line height
-	body    tokens.TextStyle // the Callout role
-	shaper  *text.Shaper     // the theme's shaper; nil in the Render path
+	title   tokens.TextStyle
+	body    tokens.TextStyle
+	shaper  *text.Shaper // nil in the Render path
 }
 
-// Feature returns an rx.Observable[layout.Widget] that emits a new one
-// whenever any consumed theme token changes. The grid is purely
-// presentational: cells carry no interaction state, so no per-emission
-// click bookkeeping is needed.
 func Feature(th rx.Observable[theme.Theme], props Props) rx.Observable[layout.Widget] {
 	if props.Columns <= 0 {
 		props.Columns = defaultColumns
 	}
 
-	// Flatten the nested theme observables into a concrete snapshot. The
-	// typography emission supplies the Title2 and Callout text
-	// styles and the theme's cached shaper.
 	resolved := rx.SwitchMap(th, func(t theme.Theme) rx.Observable[resolvedTokens] {
 		return rx.Map(
 			rx.CombineLatest3(t.Platform, t.Spacing, t.Typography),
@@ -116,8 +77,6 @@ func Feature(th rx.Observable[theme.Theme], props Props) rx.Observable[layout.Wi
 	})
 
 	return rx.Map(resolved, func(tok resolvedTokens) layout.Widget {
-		// Props.Shaper is an explicit override; the theme's shaper is the
-		// default.
 		shaper := props.Shaper
 		if shaper == nil {
 			shaper = tok.shaper
@@ -128,19 +87,9 @@ func Feature(th rx.Observable[theme.Theme], props Props) rx.Observable[layout.Wi
 	})
 }
 
-// Render produces a layout.Widget for a feature grid with pre-resolved
-// tokens. Intended for golden-image testing and static demonstrations;
-// production code should use Feature, which reads the same typography
-// off the theme.
-//
-// typo supplies the two roles the grid draws — Title2 for the item
-// titles, Callout for their descriptions — whole, so typeface, weight
-// and line height reach the shaper exactly as they do on the live path.
-// A pattern that spends more than one role takes the whole
-// tokens.Typography rather than a role's tokens.TextStyle each: the roles
-// it picks stay its own business, as they are on the live path. Pass
-// tokens.DefaultTypography for the default desktop look. There is no
-// density parameter: a feature grid sizes no control.
+// A pattern that uses more than one role takes the whole tokens.Typography
+// rather than a role's tokens.TextStyle each: the roles it picks stay its
+// own business, as they are on the live path.
 func Render(
 	shaper *text.Shaper,
 	props Props,
@@ -190,19 +139,14 @@ func drawFeature(gtx layout.Context, shaper *text.Shaper, props Props, tok resol
 	})
 }
 
-// rowSlots is the shared band heights for one feature row: every cell
-// reserves the tallest icon, title and body so titles share a top line
-// and bodies start under the tallest title.
+// Every cell reserves the row's tallest icon, title and body, so the titles
+// share a top line and the bodies start under the tallest title.
 type rowSlots struct {
 	iconH  int
 	titleH int
 	bodyH  int
 }
 
-// drawRow draws row r of the grid as a Flex of equal-width Flexed(1)
-// cells separated by S5 HSpacer gutters. Trailing positions past
-// len(Items) render as empty cells so per-cell widths stay uniform across
-// the final row.
 func drawRow(
 	gtx layout.Context,
 	shaper *text.Shaper,
@@ -266,9 +210,6 @@ func measureRow(
 	return slots
 }
 
-// cellWidget stacks the cell's optional icon, title, and body in a
-// column with S3 gaps, each band as tall as the row's tallest so a
-// wrapping title does not shove only its own body down.
 func cellWidget(shaper *text.Shaper, item Item, tok resolvedTokens, slots rowSlots) layout.Widget {
 	return func(gtx layout.Context) layout.Dimensions {
 		var ws []layout.Widget
@@ -297,8 +238,8 @@ func cellWidget(shaper *text.Shaper, item Item, tok resolvedTokens, slots rowSlo
 	}
 }
 
-// topBand draws w at the top of a band of height h. Extra space sits
-// below the content so the next band starts on a shared line.
+// Extra space sits below the content so the next band starts on a shared
+// line.
 func topBand(h int, w layout.Widget) layout.Widget {
 	return func(gtx layout.Context) layout.Dimensions {
 		rec := op.Record(gtx.Ops)
@@ -317,9 +258,8 @@ func topBand(h int, w layout.Widget) layout.Widget {
 	}
 }
 
-// iconCellWidget renders the caller-supplied icon clipped to an S8 × S8
-// square. The icon receives a fixed-size constraint so callers can draw
-// freely without measuring.
+// The icon receives a fixed-size constraint so callers can draw freely
+// without measuring.
 func iconCellWidget(icon layout.Widget, tok resolvedTokens) layout.Widget {
 	return func(gtx layout.Context) layout.Dimensions {
 		size := gtx.Dp(unit.Dp(tok.spacing.S8))
@@ -330,24 +270,18 @@ func iconCellWidget(icon layout.Widget, tok resolvedTokens) layout.Widget {
 	}
 }
 
-// titleWidget renders the title in the Title2 role in Text. A zero
-// style weight falls back to SemiBold.
 func titleWidget(shaper *text.Shaper, title string, tok resolvedTokens) layout.Widget {
 	return textWidget(shaper, title, vgcolor.Flatten(tok.color.Label, tok.color.ControlBackground), tok.title, font.SemiBold)
 }
 
-// bodyWidget renders the body in the Callout role in the low-contrast
-// text step (neutral 700).
 func bodyWidget(shaper *text.Shaper, body string, tok resolvedTokens) layout.Widget {
 	return textWidget(shaper, body, vgcolor.Flatten(tok.color.SecondaryLabel, tok.color.ControlBackground), tok.body, font.Normal)
 }
 
-// textWidget renders wrapped text in the supplied colour and text
-// style. The style's typeface, weight, size and line height are honoured;
-// a zero style weight falls back to fallbackWeight and a zero line height
-// stays at the shaper's default. Laid out through theme/typeset, so the
-// role's line height is the height of each line box rather than a value
-// widget.Label would spend only on the gaps between wrapped lines.
+// A zero style weight falls back to fallbackWeight, and a zero line height
+// stays at the shaper's default. The text is laid out through theme/typeset,
+// so the role's line height is the height of each line box rather than a
+// value that widget.Label applies only to the gaps between wrapped lines.
 func textWidget(shaper *text.Shaper, txt string, fg color.NRGBA, style tokens.TextStyle, fallbackWeight font.Weight) layout.Widget {
 	return func(gtx layout.Context) layout.Dimensions {
 		if txt == "" {
@@ -357,9 +291,8 @@ func textWidget(shaper *text.Shaper, txt string, fg color.NRGBA, style tokens.Te
 	}
 }
 
-// emptyCell renders nothing but reports its full Flex allocation so the
-// last row keeps uniform per-cell widths when len(Items) is not a multiple
-// of Columns.
+// The full Flex allocation keeps the cell widths uniform in the last row
+// when len(Items) is not a multiple of Columns.
 func emptyCell(gtx layout.Context) layout.Dimensions {
 	return layout.Dimensions{Size: image.Pt(gtx.Constraints.Max.X, 0)}
 }

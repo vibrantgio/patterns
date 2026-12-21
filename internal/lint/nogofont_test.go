@@ -1,14 +1,3 @@
-// Package lint holds repo-wide lint tests that enforce architecture
-// decisions mechanically.
-//
-// TestNoGofontImports forbids any file in this repository from importing
-// gioui.org/font/gofont. It walks the entire repository from the module
-// root, including nested modules such as gallery demos; only testdata/,
-// vendor/, node_modules/ and .git/ are skipped.
-//
-// The check matches parsed import declarations (go/parser in ImportsOnly
-// mode), not substrings, so this file's own mention of the banned path does
-// not trip the lint.
 package lint
 
 import (
@@ -22,10 +11,10 @@ import (
 	"testing"
 )
 
-// bannedImport is the forbidden import path. Both the exact path and any
-// subpackage of it are rejected.
 const bannedImport = "gioui.org/font/gofont"
 
+// The check matches parsed import declarations, not substrings, so this
+// file's own mention of the banned path does not trip the lint.
 func TestNoGofontImports(t *testing.T) {
 	root, err := repoRoot()
 	if err != nil {
@@ -78,10 +67,7 @@ func TestNoGofontImports(t *testing.T) {
 	}
 }
 
-// repoRoot walks up from the test's working directory (the package
-// directory, per `go test` convention) to the nearest ancestor containing
-// go.mod — the module root, which for this repo is also the repository
-// root.
+// The module root is also the repository root for this repo.
 func repoRoot() (string, error) {
 	dir, err := os.Getwd()
 	if err != nil {
