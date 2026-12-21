@@ -17,9 +17,7 @@ import (
 	"github.com/vibrantgio/theme/tokens"
 )
 
-// squareTooltip is a tooltip below a small square trigger, laid out at the
-// trigger's own size wherever its caller places it; it is shown only while
-// the context says so (see showTooltips).
+// The tooltip is shown only while the context holds showTooltips.
 func squareTooltip(c tokens.PlatformColors) layout.Widget {
 	props := tooltip.Props{
 		Text:          "A tooltip at the window's edge",
@@ -43,8 +41,6 @@ func squareTooltip(c tokens.PlatformColors) layout.Widget {
 	}
 }
 
-// footerTooltip is a footer slot that takes its own depth: a square tooltip
-// at its leading end, standing on the slot's top edge, in a slot 22 px deep.
 func footerTooltip(c tokens.PlatformColors) layout.Widget {
 	tip := squareTooltip(c)
 	return func(gtx layout.Context) layout.Dimensions {
@@ -53,8 +49,6 @@ func footerTooltip(c tokens.PlatformColors) layout.Widget {
 	}
 }
 
-// sectionTooltip is a stacked page's section 40 px deep with a square
-// tooltip at its trailing end.
 func sectionTooltip(c tokens.PlatformColors) layout.Widget {
 	tip := squareTooltip(c)
 	return func(gtx layout.Context) layout.Dimensions {
@@ -67,11 +61,6 @@ func sectionTooltip(c tokens.PlatformColors) layout.Widget {
 	}
 }
 
-// TestTooltipPlacedAfterMeasuringIsInsideWindow places a shown tooltip in
-// each layout that places its child only after measuring it, against the
-// window's edge, and reads that it is drawn whole inside the window: the
-// layout places the tooltip's surface once it has placed the child, in the
-// window's available room moved by the child's offset.
 func TestTooltipPlacedAfterMeasuringIsInsideWindow(t *testing.T) {
 	c := tokens.PlatformLight
 	sh := tokens.DefaultTypography.DeterministicShaper()
@@ -137,23 +126,16 @@ func TestTooltipPlacedAfterMeasuringIsInsideWindow(t *testing.T) {
 	}
 }
 
-// fillNothingBand is a stacked page's section 40 px deep that draws nothing.
 func fillNothingBand(gtx layout.Context) layout.Dimensions {
 	return layout.Dimensions{Size: image.Pt(gtx.Constraints.Max.X, 40)}
 }
 
-// fillNothingSmall is a control that draws nothing at a small square size.
 func fillNothingSmall(gtx layout.Context) layout.Dimensions {
 	return layout.Dimensions{Size: image.Pt(roomTrigger, roomTrigger)}
 }
 
-// TestTooltipInArrangementInsideCollectedChildIsAtTrigger lays an
-// arrangement out as a child of a row that places it only after measuring
-// it, at an offset, with a shown tooltip in the arrangement's main slot. It
-// reads the window against the same arrangement placed at the same offset by
-// a plain transform with the area moved: the two are drawn alike, so the
-// arrangement moves the row's attachment.Surfaces by its slot's offset and the
-// surface is placed at its trigger.
+// The reference is the same arrangement placed at the same offset by a plain
+// transform with the area moved.
 func TestTooltipInArrangementInsideCollectedChildIsAtTrigger(t *testing.T) {
 	c := tokens.PlatformLight
 	size := image.Pt(640, 360)

@@ -27,9 +27,7 @@ import (
 	"github.com/vibrantgio/theme/tokens"
 )
 
-// centredRow lays trigger out at the trailing end of a row that centres
-// what it holds on its middle, across the whole of the slot it is given: the
-// offset of trigger is decided only after the row has measured it. trail is
+// The row decides the offset of trigger only after it has measured it. trail is
 // the padding the row keeps after trigger, in pixels.
 func centredRow(trigger layout.Widget, trail int) layout.Widget {
 	pad := func(gtx layout.Context) layout.Dimensions {
@@ -43,9 +41,7 @@ func centredRow(trigger layout.Widget, trail int) layout.Widget {
 	}
 }
 
-// rowTooltip is a shown tooltip, below a small square trigger, standing at
-// the trailing end of a centred row; it is shown only while the context
-// says so (see showTooltips).
+// The tooltip is shown only while the context holds showTooltips.
 func rowTooltip(c tokens.PlatformColors) layout.Widget {
 	props := tooltip.Props{
 		Text:          "A tooltip at the window's edge",
@@ -68,11 +64,6 @@ func rowTooltip(c tokens.PlatformColors) layout.Widget {
 	}, 0)
 }
 
-// TestTooltipInCentredRowIsInsideWindow lays a centred row out across an
-// arrangement's main slot, with a tooltip at its trailing end, against the
-// window's trailing edge. The row decides the tooltip's offset only after
-// measuring it, and then places its surface in the area moved by that
-// offset, so the surface is shifted inward and drawn whole inside the window.
 func TestTooltipInCentredRowIsInsideWindow(t *testing.T) {
 	c := tokens.PlatformLight
 	assertTooltipInsideWindow(t, twoColSize, func(gtx layout.Context) layout.Dimensions {
@@ -82,8 +73,7 @@ func TestTooltipInCentredRowIsInsideWindow(t *testing.T) {
 	})
 }
 
-// focusFrame lays w out against ops and r at now, with the window's content
-// area set as the available room when setRoom says so, and ends the frame.
+// setRoom sets the window's content area as the available room.
 func focusFrame(w layout.Widget, ops *op.Ops, r *gioinput.Router, size image.Point, now time.Time, setRoom bool) {
 	ops.Reset()
 	gtx := layout.Context{
@@ -100,11 +90,6 @@ func focusFrame(w layout.Widget, ops *op.Ops, r *gioinput.Router, size image.Poi
 	r.Frame(ops)
 }
 
-// pixelsPastWindowByFocus lays a window out that is a plain fill with a
-// centred row across it, and a tooltip at the row's trailing end around a
-// button. The keyboard moves to the button and the tooltip is shown after
-// its delay; the window is then captured inside a marked band and the band's
-// pixels the tooltip painted over are counted.
 func pixelsPastWindowByFocus(t *testing.T, size image.Point, setRoom bool) int {
 	t.Helper()
 	c := tokens.PlatformLight
@@ -183,12 +168,8 @@ func pixelsPastWindowByFocus(t *testing.T, size image.Point, setRoom bool) int {
 	return n
 }
 
-// TestTooltipShownByFocusInCentredRowIsInsideWindow shows the tooltip of a
-// button at the trailing end of a centred row by moving the keyboard to the
-// button, and reads that it is placed as one shown by hover is: with no
-// available room set it is drawn past the window's trailing edge, which
-// shows the band sees it, and with the window's content area set by the root
-// the row places it whole inside the window.
+// With no available room set the tooltip is drawn past the window's trailing
+// edge, which shows the band sees it.
 func TestTooltipShownByFocusInCentredRowIsInsideWindow(t *testing.T) {
 	size := image.Pt(480, 120)
 	if n := pixelsPastWindowByFocus(t, size, false); n == 0 {

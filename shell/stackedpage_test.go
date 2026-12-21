@@ -32,9 +32,8 @@ const (
 
 var stackedSize = image.Pt(stackedW, stackedH)
 
-// band is a fixed-height full-width filler used as a StackedPage
-// section: sections receive an unbounded height from the shell's
-// scroll list, so unlike fillRect they must size their own height.
+// Sections receive an unbounded height from the shell's scroll list, so unlike
+// fillRect a band must size its own height.
 func band(c color.NRGBA, h int) layout.Widget {
 	return func(gtx layout.Context) layout.Dimensions {
 		size := image.Pt(gtx.Constraints.Max.X, h)
@@ -43,11 +42,6 @@ func band(c color.NRGBA, h int) layout.Widget {
 	}
 }
 
-// TestShellStackedPageGolden records or diffs the StackedPage goldens.
-// The short case fits within the viewport, so the footer is visible
-// with the Background fill below it — the footer scrolls with the
-// content instead of pinning to the viewport bottom. The overflow
-// cases exceed the viewport and must clip at its edge.
 func TestShellStackedPageGolden(t *testing.T) {
 	shaper := defaultShaper(t)
 	lightBG := color.NRGBA{R: 240, G: 240, B: 240, A: 255}
@@ -88,10 +82,6 @@ func TestShellStackedPageGolden(t *testing.T) {
 	}
 }
 
-// TestShellStackedPageContentMaxWidth verifies that a positive
-// ContentMaxWidth hands sections exactly the clamped width and centers
-// the column on the page with the Background showing in the margins,
-// and that a clamp at or above the page width is a no-op.
 func TestShellStackedPageContentMaxWidth(t *testing.T) {
 	shaper := defaultShaper(t)
 	bandFill := color.NRGBA{R: 0x33, G: 0x99, B: 0x66, A: 0xff}
@@ -128,7 +118,7 @@ func TestShellStackedPageContentMaxWidth(t *testing.T) {
 				return c.R == n.R && c.G == n.G && c.B == n.B && c.A == n.A
 			}
 			margin := (stackedW - tc.wantW) / 2
-			y := 52 + 30 // mid-band: Comfortable navbar height (52) + half the 60 px section
+			y := 52 + 30 // mid-band: navbar height (52) + half the 60 px section
 			bg := tokens.PlatformLight.ControlBackground
 			if margin > 0 {
 				for _, x := range []int{0, margin - 1, margin + tc.wantW, stackedW - 1} {
@@ -146,12 +136,10 @@ func TestShellStackedPageContentMaxWidth(t *testing.T) {
 	}
 }
 
-// TestShellStackedPageScrolls verifies that the shell-owned scroll
-// region both virtualizes (offscreen sections are never laid out) and
-// responds to pointer scroll events. Frame 480×256 leaves a 204 px
-// body under the 52 px navbar; five 120 px sections total 600 px. At
-// rest only sections 0 and 1 fit the viewport; after scrolling 300 px
-// the window covers sections 2–4 and section 0 must not be laid out.
+// Frame 480×256 leaves a 204 px body under the 52 px navbar; five 120 px
+// sections total 600 px. At rest only sections 0 and 1 fit the viewport; after
+// scrolling 300 px the window covers sections 2–4 and section 0 must not be
+// laid out.
 func TestShellStackedPageScrolls(t *testing.T) {
 	laid := make([]int, 5)
 	sections := make([]rx.Observable[layout.Widget], 5)
@@ -207,11 +195,6 @@ func TestShellStackedPageScrolls(t *testing.T) {
 	}
 }
 
-// TestShellStackedPageSectionReEmission verifies that a section stream
-// re-emitting (the shape of a theme change) re-emits the shell layout.Widget
-// itself. This is the property that lets observable-driven apps repaint
-// on section changes without a layer-boundary adapter: the shell
-// emission is what drives the window's Invalidate.
 func TestShellStackedPageSectionReEmission(t *testing.T) {
 	secIn, secObs := rx.Subject[layout.Widget](0, 1, 16)
 	props := shell.Props{
@@ -248,10 +231,8 @@ func TestShellStackedPageSectionReEmission(t *testing.T) {
 	secIn.Done(nil)
 }
 
-// TestShellStackedPageTabTraversal verifies that Tab focus traverses
-// the shell in op-stream order navbar → sections top to bottom →
-// footer. All stops except the navbar link are externally observable
-// clickables; the link stop is observable as "nothing focused".
+// All stops except the navbar link are externally observable clickables; the
+// link stop is observable as "nothing focused".
 func TestShellStackedPageTabTraversal(t *testing.T) {
 	shaper := defaultShaper(t)
 	var seedClick, s0Click, s1Click, brandClick, footerClick widget.Clickable
@@ -285,9 +266,8 @@ func TestShellStackedPageTabTraversal(t *testing.T) {
 	}
 	bodyW := liveWidget(t, shell.Shell(rx.Of(theme.Default()), props))
 
-	// Compose: a seed clickable (zero-size visual) then the shell, so
-	// MoveFocus(Forward) from the seed enters the shell at its first
-	// focusable.
+	// A seed clickable of zero size comes before the shell, so MoveFocus(Forward)
+	// from the seed enters the shell at its first focusable.
 	composed := func(gtx layout.Context) layout.Dimensions {
 		return layout.Flex{Axis: layout.Vertical}.Layout(gtx,
 			layout.Rigid(func(gtx layout.Context) layout.Dimensions {

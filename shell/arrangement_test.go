@@ -21,7 +21,6 @@ import (
 	"github.com/vibrantgio/theme/tokens"
 )
 
-// goroutine returns the id of the calling goroutine.
 func goroutine() int64 {
 	buf := make([]byte, 64)
 	buf = buf[:runtime.Stack(buf, false)]
@@ -30,9 +29,8 @@ func goroutine() int64 {
 	return id
 }
 
-// loopRig runs a memory in an mvu loop, as an application does. The test
-// goroutine stands in for the window: it sends the frames' messages to win
-// and closes win when the window closes.
+// The test goroutine stands in for the window: it sends the frames' messages to
+// win and closes win when the window closes.
 type loopRig struct {
 	m        *shell.ArrangementMemory
 	win      chan mvu.Message
@@ -82,8 +80,6 @@ func newLoopRig(t *testing.T, m *shell.ArrangementMemory) *loopRig {
 	return r
 }
 
-// frame lays out a two-column window whose arrangement is a, as the
-// window's goroutine does.
 func (r *loopRig) frame(a shell.Arrangement) {
 	gtx := measureCtx(twoColSize)
 	f := shell.TwoColumn{
@@ -96,9 +92,8 @@ func (r *loopRig) frame(a shell.Arrangement) {
 	f.Layout(gtx, tokens.PlatformLight)
 }
 
-// close closes the window in the order of mvu's Render: the layers leave
-// the models first, then the window's messages end. It returns after the
-// update wrote the file.
+// The order is mvu's Render's: the layers leave the models first, then the
+// window's messages end.
 func (r *loopRig) close(t *testing.T) {
 	t.Helper()
 	r.models.Unsubscribe()
@@ -112,8 +107,6 @@ func (r *loopRig) close(t *testing.T) {
 	}
 }
 
-// keep lays out each arrangement in one window of the rig, then closes the
-// window.
 func keep(t *testing.T, m *shell.ArrangementMemory, as ...shell.Arrangement) {
 	t.Helper()
 	r := newLoopRig(t, m)
@@ -123,10 +116,6 @@ func keep(t *testing.T, m *shell.ArrangementMemory, as ...shell.Arrangement) {
 	r.close(t)
 }
 
-// TestArrangementIsWrittenByTheUpdate runs the memory in an mvu loop. The
-// file is written once after a drag stands still for the delay, and once
-// at the close for a change inside the delay. Each write runs inside the
-// update call, on the goroutine that runs it.
 func TestArrangementIsWrittenByTheUpdate(t *testing.T) {
 	def := shell.Arrangement{PaneWidth: 240, InspectorWidth: 320, PaneShown: true}
 	limits := shell.Limits{Pane: shell.Clamp{Min: 160, Max: 480}, Inspector: shell.Clamp{Min: 160, Max: 640}}
@@ -186,8 +175,6 @@ func TestArrangementIsWrittenByTheUpdate(t *testing.T) {
 	}
 }
 
-// TestNilArrangementMemoryKeepsNothing reads the nil memory that a stored
-// render and a failed RememberArrangement use.
 func TestNilArrangementMemoryKeepsNothing(t *testing.T) {
 	var m *shell.ArrangementMemory
 	if got := m.Arrangement(); got != (shell.Arrangement{}) {
@@ -207,8 +194,6 @@ func TestNilArrangementMemoryKeepsNothing(t *testing.T) {
 	f.Layout(gtx, tokens.PlatformLight)
 }
 
-// TestArrangementFileStatesOnlyItsColumns writes a two-column window's
-// file: it has no key for a list or an inspector.
 func TestArrangementFileStatesOnlyItsColumns(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "layout.json")
 	m := shell.OpenArrangement(path, time.Hour,

@@ -24,8 +24,6 @@ func stackedPageObservable(th rx.Observable[theme.Theme], props Props) rx.Observ
 	colorObs := rx.SwitchMap(th, func(t theme.Theme) rx.Observable[tokens.PlatformColors] {
 		return t.Platform
 	})
-	// Combine the per-section streams into one []layout.Widget stream so
-	// any section emission (typically a theme change) re-emits the shell.
 	sectionObs := make([]rx.Observable[layout.Widget], len(props.Sections))
 	for i, s := range props.Sections {
 		if s == nil {
@@ -54,20 +52,13 @@ func stackedPageObservable(th rx.Observable[theme.Theme], props Props) rx.Observ
 	})
 }
 
-// RenderStackedPage produces a layout.Widget for a StackedPage shell
-// with pre-resolved tokens and no event processing. Intended for
-// golden-image testing and static demonstrations; production code
-// should use Shell. sections are pre-built layout.Widget values for the scroll
-// region (Props.Sections is not consulted); Footer and ContentMaxWidth
-// are taken from props, with Footer appended after the last section.
+// Golden tests and static pictures call RenderStackedPage; production code
+// calls Shell. Props.Sections is not consulted: sections are the pre-built
+// layout.Widget values of the scroll region.
 //
-// linkTitle is the text style of the navbar's links: the SystemFont
-// role, because a link is text on a control. The page has no title, and
-// the navbar uses this style only for each link's title. d is the density
-// whose toolbar control height sets a link cell's height. The navbar's band
-// is the platform's measured depth and takes no density. Pass
-// tokens.DefaultTypography.SystemFont and tokens.Comfortable for the
-// default desktop look.
+// linkTitle is the SystemFont role, because a link is text on a control. d is
+// the density whose toolbar control height sets a link cell's height. The
+// navbar's band is the platform's measured depth and takes no density.
 func RenderStackedPage(
 	shaper *text.Shaper,
 	props Props,
@@ -86,13 +77,9 @@ func RenderStackedPage(
 	}
 }
 
-// drawStackedPage pins the navbar across the top and lays Sections
-// (then Footer) in a vertical layout.List that owns scrolling and
-// clips to the viewport. The list preserves child order in the op
-// stream, so Tab focus traversal flows navbar → sections top to
-// bottom → footer; offscreen sections are not laid out at all. A
-// positive maxW clamps each scroll child to that width, centered on
-// the page.
+// The list keeps child order in the op stream, so Tab focus goes from the
+// navbar through the sections top to bottom to the footer. Offscreen sections
+// are not laid out at all.
 func drawStackedPage(
 	gtx layout.Context,
 	nb layout.Widget,
@@ -114,12 +101,10 @@ func drawStackedPage(
 	paint.FillShape(gtx.Ops, colors.ControlBackground, clip.Rect{Max: size}.Op())
 	gtx = typeset.WithFill(gtx, colors.ControlBackground)
 
-	// Navbar pinned across the full width; sections scroll beneath it. The
-	// navbar centres what it holds in rows of its own, which place their
-	// children only after measuring them. So the navbar is given no
-	// available room and is laid out with an [attachment.Surfaces] set, and its
-	// rows add each child's surfaces to it at the child's offset. The page
-	// places those surfaces in the window's area once the navbar is drawn.
+	// The navbar centres what it holds in rows of its own, which place their
+	// children only after measuring them. So the navbar is given no available room,
+	// and the page places its rows' surfaces in the window's area once the navbar
+	// is drawn.
 	ngtx, navSurfaces := attachment.WithSurfaces(gtx)
 	ngtx.Constraints = layout.Exact(image.Pt(size.X, navH))
 	nb(ngtx)
@@ -137,13 +122,11 @@ func drawStackedPage(
 		margin := (size.X - contentW) / 2
 		st := op.Offset(image.Pt(0, navH)).Push(gtx.Ops)
 		body := attachment.AvailableRoomAt(gtx, image.Pt(0, navH))
-		// The list places each section only after it is laid out and
-		// scrolled, so each is laid out with an [attachment.Surfaces] set, which
-		// removes the available room, and the tooltip surfaces in the
-		// sections shown are placed once the list has placed them.
+		// The list places each section only after it is laid out and scrolled, so the
+		// tooltip surfaces in the sections shown are placed once the list has placed
+		// them.
 		bgtx := body
-		// Exact viewport constraints force every child to the full page
-		// width; the list gives children an unbounded height.
+		// Exact viewport constraints force every child to the full page width.
 		bgtx.Constraints = layout.Exact(image.Pt(size.X, bodyH))
 		surfaces := make([]*attachment.Surfaces, children)
 		heights := make([]int, children)
@@ -162,9 +145,8 @@ func drawStackedPage(
 				heights[i] = dims.Size.Y
 				return dims
 			}
-			// Clamp the child to the content column and center it. The
-			// returned dimensions claim the full page width so the
-			// list's cross-axis geometry (and scrolling) is unchanged.
+			// The returned dimensions claim the full page width so the list's cross-axis
+			// geometry and scrolling are unchanged.
 			cgtx := gtx
 			cgtx.Constraints.Min.X = contentW
 			cgtx.Constraints.Max.X = contentW

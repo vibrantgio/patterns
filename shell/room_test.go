@@ -17,22 +17,17 @@ import (
 	"github.com/vibrantgio/theme/tokens"
 )
 
-// roomMargin is the band drawn around the window in the room tests: a
-// tooltip surface placed past the window's edge paints into it.
+// A tooltip surface placed past the window's edge paints into this band.
 const roomMargin = 96
 
-// roomMarker is the band's colour, one no arrangement or tooltip paints.
+// No arrangement or tooltip paints this colour.
 var roomMarker = color.NRGBA{R: 0xff, G: 0x00, B: 0xff, A: 0xff}
 
-// roomTrigger is the side of the square a corner tooltip's trigger takes.
 const roomTrigger = 16
 
-// cornerTooltip is a slot that places a shown tooltip at its own trailing
-// bottom corner, below the trigger, and moves the available room by the
-// offset it places the tooltip at, as a caller of the shell does.
-//
-// The tooltip is shown only while the context says so (see showTooltips),
-// so one window is captured with its tooltip shown and hidden.
+// The slot moves the available room by the offset it places the tooltip at, as
+// a caller of the shell does. The tooltip is shown only while the context holds
+// showTooltips, so one window is captured with its tooltip shown and hidden.
 func cornerTooltip(c tokens.PlatformColors) layout.Widget {
 	props := tooltip.Props{
 		Text:          "A tooltip at the window's edge",
@@ -63,15 +58,11 @@ func cornerTooltip(c tokens.PlatformColors) layout.Widget {
 	}
 }
 
-// showTooltips is the context value that shows the corner tooltips.
 const showTooltips = "room-test.show-tooltips"
 
-// pixelsPastWindow lays window out at size inside a marked band, once with
-// its tooltips shown and once hidden, and counts the band's pixels that
-// differ: what a shown tooltip painted past the window's edge. The pane's
-// shadow reaches past the window's foot in both captures and is not
-// counted. setRoom says whether the root sets the window's content area as
-// the available room.
+// The band's pixels that differ between the two captures are what a shown
+// tooltip painted past the window's edge. The pane's shadow reaches past the
+// window's foot in both captures and is not counted.
 func pixelsPastWindow(t *testing.T, size image.Point, setRoom bool, window layout.Widget) int {
 	t.Helper()
 	outer := size.Add(image.Pt(2*roomMargin, 2*roomMargin))
@@ -103,10 +94,8 @@ func pixelsPastWindow(t *testing.T, size image.Point, setRoom bool, window layou
 	return n
 }
 
-// assertTooltipInsideWindow reads one arrangement twice: with no available
-// room set the corner tooltip is drawn past the window's edge, which shows
-// the band sees it, and with the window's content area set by the root the
-// tooltip is drawn whole inside the window.
+// With no available room set the corner tooltip is drawn past the window's
+// edge, which shows the band sees it.
 func assertTooltipInsideWindow(t *testing.T, size image.Point, window layout.Widget) {
 	t.Helper()
 	if n := pixelsPastWindow(t, size, false, window); n == 0 {
@@ -117,12 +106,6 @@ func assertTooltipInsideWindow(t *testing.T, size image.Point, window layout.Wid
 	}
 }
 
-// TestTooltipInTrailingSlotIsInsideWindow places a shown tooltip at the
-// trailing bottom corner of each arrangement's trailing slot, below its
-// trigger, and reads that it is drawn whole inside the window: the
-// arrangement moves the area the root set into the slot's coordinates, so
-// the tooltip takes the side above and keeps inside the window's trailing
-// edge.
 func TestTooltipInTrailingSlotIsInsideWindow(t *testing.T) {
 	c := tokens.PlatformLight
 	size := twoColSize

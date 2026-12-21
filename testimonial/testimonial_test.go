@@ -18,8 +18,7 @@ import (
 
 const (
 	frameW, frameH = 720, 280
-	// scene leaves an S5-equivalent margin around the testimonial so the
-	// outer cards retain breathing room from the frame edge.
+	// An S5-equivalent margin keeps the outer cards off the frame edge.
 	marginPx = 20
 )
 
@@ -31,17 +30,13 @@ var (
 	sharpRadius = tokens.RadiusScale{}
 )
 
-// defaultShaper returns the shaper every golden here draws with: the default
-// typography's faces pinned, system fonts off, so the stored images are the
-// same on every machine. A golden test pins its faces with
-// DeterministicShaper; application code takes the fallback Shaper.
+// The default typography's faces are pinned and system fonts are off, so the
+// stored images are the same on every machine.
 func defaultShaper(t *testing.T) *text.Shaper {
 	t.Helper()
 	return tokens.DefaultTypography.DeterministicShaper()
 }
 
-// scene renders w into a frame-sized constraint over a flat background
-// with a uniform margin so the testimonial does not touch the frame edge.
 func scene(w layout.Widget, bgColor color.NRGBA) layout.Widget {
 	return func(gtx layout.Context) layout.Dimensions {
 		paint.FillShape(gtx.Ops, bgColor, clip.Rect{Max: gtx.Constraints.Max}.Op())
@@ -49,14 +44,13 @@ func scene(w layout.Widget, bgColor color.NRGBA) layout.Widget {
 	}
 }
 
-// testimonials are the three items in document order, so a grid reads as
-// three distinct cards rather than three copies. ASCII only: no symbol may
-// reach a stored image, and the decorative opening quote is a clip path the
-// package draws itself.
+// Three items in document order, so a grid reads as three distinct cards rather
+// than three copies. ASCII only: no symbol may reach a stored image, and the
+// decorative opening quote is a clip path the package draws itself.
 //
-// AuthorName must be non-empty, because it is what lights up the avatar
-// placeholder: the placeholder renders the name's first letter when
-// AuthorAvatar is nil, and a blank name leaves that circle empty.
+// AuthorName must be non-empty, because the placeholder renders the name's
+// first letter when AuthorAvatar is nil, and a blank name leaves that circle
+// empty.
 var testimonials = [3]testimonial.Item{
 	{
 		Quote:      "The tokens finally agree across every app we ship.",
@@ -75,12 +69,10 @@ var testimonials = [3]testimonial.Item{
 	},
 }
 
-// items returns the first n testimonials.
 func items(n int) []testimonial.Item {
 	return append([]testimonial.Item(nil), testimonials[:n]...)
 }
 
-// TestTestimonialGolden records or diffs the four goldens.
 func TestTestimonialGolden(t *testing.T) {
 	shaper := defaultShaper(t)
 	lightBG := color.NRGBA{R: 240, G: 240, B: 240, A: 255}
@@ -110,8 +102,6 @@ func TestTestimonialGolden(t *testing.T) {
 	}
 }
 
-// TestTestimonialVariantsDiffer confirms that swapping Variant between
-// Single and Grid changes the rendered output.
 func TestTestimonialVariantsDiffer(t *testing.T) {
 	shaper := defaultShaper(t)
 	bg := color.NRGBA{R: 240, G: 240, B: 240, A: 255}
@@ -134,8 +124,6 @@ func TestTestimonialVariantsDiffer(t *testing.T) {
 	}
 }
 
-// TestTestimonialLightDarkDiffer confirms that swapping the colour token
-// set changes the rendered output.
 func TestTestimonialLightDarkDiffer(t *testing.T) {
 	shaper := defaultShaper(t)
 	bg := color.NRGBA{R: 128, G: 128, B: 128, A: 255}

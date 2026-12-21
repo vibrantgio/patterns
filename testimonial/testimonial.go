@@ -1,26 +1,3 @@
-// Package testimonial provides the Patterns Testimonial pattern: a single
-// centered card or a horizontal row of cards quoting a named author,
-// suitable for a marketing or onboarding "social proof" section.
-//
-// Testimonial is a callable Go function consuming a components theme
-// observable and returning a stream of layout.Widget. The source is
-// intentionally short and free of opaque configuration — copy it into your
-// own app and modify as needed.
-//
-// Layout: each Item renders as a rounded Surface card with a 1 dp strong
-// border and S5 padding on all sides. The card stacks (top to bottom) an
-// opening double-quotation symbol in the accent rendered from a clip.Path,
-// the Quote in the Body role in Label, and a horizontal
-// author block — the AuthorAvatar (or, when nil, a border-stroked
-// circular placeholder containing the first letter of AuthorName) sized
-// to S8 × S8, then a vertical stack of AuthorName in Label and
-// AuthorRole in SecondaryLabel.
-//
-// The Single variant renders Items[0] in a single card centered inside an
-// S6 outer inset; Grid lays the cards out as a horizontal row of equal-
-// width cells separated by an S4 gutter. No responsive collapse from Grid
-// to a vertical stack on narrow viewports is provided; render Grid at a
-// width that fits the cells or adopt a caller-side breakpoint.
 package testimonial
 
 import (
@@ -46,61 +23,40 @@ import (
 	"github.com/vibrantgio/theme/typeset"
 )
 
-// Variant selects between the two testimonial layouts.
 type Variant int
 
 const (
-	// Single renders one card (Items[0]) centered inside an S6 outer
-	// inset. The zero Variant value is Single so a caller that forgets to
-	// set Props.Variant still gets a sensible layout.
+	// The zero Variant value is Single so a caller that forgets to set
+	// Props.Variant still gets a sensible layout.
 	Single Variant = iota
-	// Grid renders all Items in a horizontal row of equal-width cards
-	// separated by an S4 gutter.
+	// Grid does not collapse to a vertical stack on a narrow viewport: render it
+	// at a width that fits the cells, or adopt a caller-side breakpoint.
 	Grid
 )
 
-// Item describes a single testimonial card.
 type Item struct {
-	// Quote is the body of the testimonial, drawn in the Body role in
-	// Label. Empty quotes collapse to zero height.
+	// An empty quote collapses to zero height.
 	Quote string
 
-	// AuthorName is drawn in the Callout role, semibold, in Label, above
-	// AuthorRole inside the author block.
 	AuthorName string
 
-	// AuthorRole is drawn in the Subheadline role in SecondaryLabel, below
-	// AuthorName inside the author block.
 	AuthorRole string
 
-	// AuthorAvatar is an optional avatar layout.Widget rendered as an S8 × S8
-	// leading visual inside the author block. When nil, a border-
-	// bordered circular placeholder containing the first letter of
-	// AuthorName is rendered instead.
+	// Nil draws a circular placeholder containing the first letter of AuthorName
+	// instead.
 	AuthorAvatar layout.Widget
 }
 
-// Props configures a Testimonial.
 type Props struct {
-	// Variant selects between the Single and Grid layouts.
 	Variant Variant
 
-	// Items is the ordered list of testimonials. In Single mode only
-	// Items[0] is rendered; an empty slice collapses to zero dimensions.
+	// In Single mode only Items[0] is rendered; an empty slice collapses to zero
+	// dimensions.
 	Items []Item
 
-	// Shaper is an explicit per-instance override of the text shaper. Leave
-	// it nil in normal use: the testimonial then shapes its quote and author
-	// text with the theme's shaper (Typography.Shaper()), which is built
-	// once for the process and shared by every component reading that
-	// typography — the cache lives behind the Typography value, so it
-	// survives the copy this component's map function makes of it. Set it
-	// only when this instance must shape with a different shaper than the
-	// theme provides.
-	//
-	// A shaper is not safe to use from two goroutines; Gio lays every
-	// layout.Widget out on the one goroutine that runs the event loop,
-	// which is what makes sharing it correct. See theme/tokens.Typography.Shaper.
+	// Leave Shaper nil to shape with the theme's shaper. A shaper is not safe to
+	// use from two goroutines; Gio lays every layout.Widget out on the one
+	// goroutine that runs the event loop, which is what makes sharing it correct.
 	Shaper *text.Shaper
 }
 
@@ -108,19 +64,13 @@ type resolvedTokens struct {
 	color   tokens.PlatformColors
 	spacing tokens.SpacingScale
 	radius  tokens.RadiusScale
-	quote   tokens.TextStyle // the Body role: typeface, weight, size, line height
+	quote   tokens.TextStyle // the Body role
 	body    tokens.TextStyle // the Callout role (author name, placeholder letter)
 	small   tokens.TextStyle // the Subheadline role (author role)
 	shaper  *text.Shaper     // the theme's shaper; nil in the Render path
 }
 
-// Testimonial returns an rx.Observable[layout.Widget] that emits a new one
-// whenever any consumed theme token changes. The layout is purely
-// presentational — no interaction state is carried across emissions.
 func Testimonial(th rx.Observable[theme.Theme], props Props) rx.Observable[layout.Widget] {
-	// Flatten the nested theme observables into a concrete snapshot. The
-	// typography emission supplies the Body/Callout/Subheadline text
-	// styles and the theme's cached shaper: the theme owns the typeface.
 	resolved := rx.SwitchMap(th, func(t theme.Theme) rx.Observable[resolvedTokens] {
 		return rx.Map(
 			rx.CombineLatest4(t.Platform, t.Spacing, t.Radius, t.Typography),
@@ -150,19 +100,13 @@ func Testimonial(th rx.Observable[theme.Theme], props Props) rx.Observable[layou
 	})
 }
 
-// Render produces a layout.Widget for a testimonial with pre-resolved
-// tokens. Intended for golden-image testing and static demonstrations;
-// production code should use Testimonial, which reads the same typography
-// off the theme.
+// Golden tests and static pictures call Render; production code calls
+// Testimonial.
 //
-// typo supplies the three roles the card draws — Body for the quote,
-// Callout for the author name, Subheadline for the role line — whole, so
-// typeface, weight and line height reach the shaper exactly as they do on
-// the live path. A pattern that spends more than one role takes the whole
-// tokens.Typography rather than a role's tokens.TextStyle each: the roles
-// it picks stay its own business, as they are on the live path. Pass
-// tokens.DefaultTypography for the default desktop look. There is no
-// density parameter: a testimonial card sizes no control.
+// A pattern that uses more than one role takes the whole tokens.Typography
+// rather than a role's tokens.TextStyle each: the roles it picks stay its own
+// business, as they are on the live path. There is no density parameter: a
+// testimonial card sizes no control.
 func Render(
 	shaper *text.Shaper,
 	props Props,
@@ -196,8 +140,6 @@ func drawTestimonial(gtx layout.Context, shaper *text.Shaper, props Props, tok r
 	}
 }
 
-// drawSingle wraps a single card in an S6 UniformInset so it sits with
-// equal margin on every side of the available space.
 func drawSingle(gtx layout.Context, shaper *text.Shaper, item Item, tok resolvedTokens) layout.Dimensions {
 	pad := unit.Dp(tok.spacing.S6)
 	return layout.UniformInset(pad).Layout(gtx, func(gtx layout.Context) layout.Dimensions {
@@ -205,8 +147,6 @@ func drawSingle(gtx layout.Context, shaper *text.Shaper, item Item, tok resolved
 	})
 }
 
-// drawGrid lays the items out as a horizontal row of equal-width Flexed
-// cells separated by S4 HSpacer gutters.
 func drawGrid(gtx layout.Context, shaper *text.Shaper, items []Item, tok resolvedTokens) layout.Dimensions {
 	gap := pllayout.HSpacer(tok.spacing.S4)
 	children := make([]layout.FlexChild, 0, 2*len(items)-1)
@@ -222,10 +162,6 @@ func drawGrid(gtx layout.Context, shaper *text.Shaper, items []Item, tok resolve
 	return layout.Flex{Axis: layout.Horizontal, Alignment: layout.Start}.Layout(gtx, children...)
 }
 
-// drawCard draws one testimonial card: the platform's box filled to its
-// allocated width with content height matching the inner stack plus S5
-// padding on all sides. No hairline and no shadow — the box's own step of
-// fill is the whole of what singles it out.
 func drawCard(gtx layout.Context, shaper *text.Shaper, item Item, tok resolvedTokens) layout.Dimensions {
 	pad := gtx.Dp(unit.Dp(tok.spacing.S5))
 	width := gtx.Constraints.Max.X
@@ -244,7 +180,8 @@ func drawCard(gtx layout.Context, shaper *text.Shaper, item Item, tok resolvedTo
 	rrect := clip.RRect{Rect: image.Rectangle{Max: image.Pt(width, height)}, SE: r, SW: r, NE: r, NW: r}
 
 	// A testimonial is a card, so it is drawn in the platform's box: one step of
-	// fill from the content it stands on, no hairline and no shadow.
+	// fill from the content it stands on, no hairline and no shadow. The box's own
+	// step of fill is the whole of what singles it out.
 	paint.FillShape(gtx.Ops, tok.color.CardFill, rrect.Op(gtx.Ops))
 
 	off := op.Offset(image.Pt(pad, pad)).Push(gtx.Ops)
@@ -254,8 +191,6 @@ func drawCard(gtx layout.Context, shaper *text.Shaper, item Item, tok resolvedTo
 	return layout.Dimensions{Size: image.Pt(width, height)}
 }
 
-// drawCardContent stacks the card's inner parts — quote symbol, quote
-// body, author block — top to bottom with S3 gaps between adjacent items.
 func drawCardContent(gtx layout.Context, shaper *text.Shaper, item Item, tok resolvedTokens) layout.Dimensions {
 	ws := []layout.Widget{
 		quoteSymbolWidget(tok),
@@ -273,10 +208,6 @@ func drawCardContent(gtx layout.Context, shaper *text.Shaper, item Item, tok res
 	return pllayout.Col(gtx, spaced...)
 }
 
-// quoteSymbolWidget paints an opening double-quotation symbol in the accent
-// using a clip.Path. Two filled "comma" shapes — each a pentagon with a
-// rectangular cap and a tail tapering down — sit side-by-side, separated
-// by an S1 gap. The total size is roughly (2 × S3 + S1) × S4.
 func quoteSymbolWidget(tok resolvedTokens) layout.Widget {
 	return func(gtx layout.Context) layout.Dimensions {
 		commaW := gtx.Dp(unit.Dp(tok.spacing.S3))
@@ -297,9 +228,6 @@ func quoteSymbolWidget(tok resolvedTokens) layout.Widget {
 	}
 }
 
-// appendComma traces one pentagon-shaped "comma" into path. The cap is a
-// rectangle covering the top 0.55h; the tail tapers from the cap's
-// bottom-right to a point at (x + 0.3w, y + h).
 func appendComma(path *clip.Path, x, y, w, h int) {
 	fx, fy := float32(x), float32(y)
 	fw, fh := float32(w), float32(h)
@@ -311,9 +239,8 @@ func appendComma(path *clip.Path, x, y, w, h int) {
 	path.Close()
 }
 
-// quoteBodyWidget renders the quote text in the Body role in
-// Text. Wrap to up to four lines so longer testimonials remain
-// readable without growing the card unboundedly.
+// The quote wraps to up to four lines, so longer testimonials remain readable
+// without growing the card unboundedly.
 func quoteBodyWidget(shaper *text.Shaper, quote string, tok resolvedTokens) layout.Widget {
 	return func(gtx layout.Context) layout.Dimensions {
 		if quote == "" {
@@ -324,10 +251,6 @@ func quoteBodyWidget(shaper *text.Shaper, quote string, tok resolvedTokens) layo
 	}
 }
 
-// authorBlockWidget renders a horizontal row: the avatar (or its
-// placeholder) followed by an S3 HSpacer and a vertical stack of the
-// author's name and role. The row is cross-aligned to Middle so the
-// avatar centres against the two-line text column.
 func authorBlockWidget(shaper *text.Shaper, item Item, tok resolvedTokens) layout.Widget {
 	return func(gtx layout.Context) layout.Dimensions {
 		return layout.Flex{Axis: layout.Horizontal, Alignment: layout.Middle}.Layout(gtx,
@@ -343,10 +266,6 @@ func authorBlockWidget(shaper *text.Shaper, item Item, tok resolvedTokens) layou
 	}
 }
 
-// avatarWidget renders the caller-supplied avatar layout.Widget clipped to an
-// S8 × S8 square. When item.AuthorAvatar is nil, a border-stroked
-// circular placeholder containing the first rune of item.AuthorName is
-// drawn instead.
 func avatarWidget(shaper *text.Shaper, item Item, tok resolvedTokens) layout.Widget {
 	return func(gtx layout.Context) layout.Dimensions {
 		size := gtx.Dp(unit.Dp(tok.spacing.S8))
@@ -363,11 +282,8 @@ func avatarWidget(shaper *text.Shaper, item Item, tok resolvedTokens) layout.Wid
 	}
 }
 
-// drawPlaceholder paints a hollow circle of diameter `size` and, when name is
-// non-empty, the first rune centred inside it in the platform's secondary
-// label. The circle is hollow, so the surface on both sides of its line is
-// the card's own fill, which is what the platform's separator is flattened
-// onto.
+// The circle is hollow, so the surface on both sides of its line is the card's
+// own fill, which is what the platform's separator is flattened onto.
 func drawPlaceholder(gtx layout.Context, shaper *text.Shaper, name string, size int, tok resolvedTokens) {
 	r := size / 2
 	stroke := float32(gtx.Dp(unit.Dp(1)))
@@ -394,11 +310,10 @@ func drawPlaceholder(gtx layout.Context, shaper *text.Shaper, name string, size 
 	off.Pop()
 }
 
-// textWidget renders a single line of text in the supplied colour and text
-// style, through theme/typeset so the role's line height is the height
-// of the line box. Empty text collapses to zero dimensions so adjacent
-// section gaps are the only vertical contribution. A zero style weight
-// falls back to fallbackWeight.
+// It goes through theme/typeset so the role's line height is the height of the
+// line box. Empty text collapses to zero dimensions so adjacent section gaps
+// are the only vertical contribution. A zero style weight falls back to
+// fallbackWeight.
 func textWidget(shaper *text.Shaper, txt string, fg color.NRGBA, style tokens.TextStyle, fallbackWeight font.Weight) layout.Widget {
 	return func(gtx layout.Context) layout.Dimensions {
 		if txt == "" {

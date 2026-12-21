@@ -18,24 +18,20 @@ import (
 	"github.com/vibrantgio/theme/typeset"
 )
 
-// emptyStateText is the platform's own line for a content column with
-// nothing in it, which is what the stored reading was taken off, so the box
-// this test reads back can be held against that reading: the capture gives
-// the glyphs a box 267×26 at 1x.
+// The platform's own line for an empty content column, so the box this test
+// reads back can be held against the stored capture's: 267×26 at 1x.
 const emptyStateText = "No Message Selected"
 
-// emptyStateFrame is the frame the assertions below are made in, and
-// emptyStateGrowth the amount the second frame is larger on both axes. It
-// is even on both axes so that half of it is a whole pixel: a line centred
-// in a frame grown by it stands exactly half of it further in on each axis,
-// and the rounding is the same in both frames.
+// The growth is even on both axes so that half of it is a whole pixel: a line
+// centred in a frame grown by it stands exactly half of it further in on each
+// axis, and the rounding is the same in both frames.
 var (
 	emptyStateFrame  = image.Pt(600, 400)
 	emptyStateGrowth = image.Pt(40, 60)
 )
 
-// emptyStateCases are the two appearances. The fill is the column's own —
-// what the pattern flattens the label colour over.
+// The fill is the column's own, which the pattern flattens the label colour
+// over.
 var emptyStateCases = []struct {
 	name   string
 	colors tokens.PlatformColors
@@ -44,17 +40,10 @@ var emptyStateCases = []struct {
 	{"dark", tokens.PlatformDark},
 }
 
-// TestEmptyStateCentresInTheFrameItIsGiven reads the line back off a
-// rendering of it and holds it against the two halves of the pattern's
-// contract: the glyphs stand centred on both axes of the frame the call was
-// given, and they are painted in TertiaryLabel flattened over the fill
-// under them.
-//
-// The centring is read twice, in a frame and in a larger one, because a
-// line standing in the middle of one frame could be standing at a fixed
-// offset instead: a frame grown by an even amount moves a centred line by
-// exactly half the growth, and a line placed any other way does not move
-// that way.
+// The centring is read twice, in a frame and in a larger one, because a line
+// standing in the middle of one frame could be standing at a fixed offset
+// instead: a frame grown by an even amount moves a centred line by exactly half
+// the growth, and a line placed any other way does not move that way.
 func TestEmptyStateCentresInTheFrameItIsGiven(t *testing.T) {
 	sh := defaultShaper(t)
 	for _, tc := range emptyStateCases {
@@ -88,10 +77,6 @@ func TestEmptyStateCentresInTheFrameItIsGiven(t *testing.T) {
 	}
 }
 
-// TestTertiaryLabelOverTheColumnIsTheCaptureReading holds the pair of
-// values the colour above is built from against the stored capture: the
-// platform's tertiary label over a white content column lands on the
-// #bdbdbd the glyphs plateau at there.
 func TestTertiaryLabelOverTheColumnIsTheCaptureReading(t *testing.T) {
 	got := vgcolor.Flatten(tokens.PlatformLight.TertiaryLabel, tokens.PlatformLight.TextBackground)
 	if want := (color.NRGBA{R: 0xbd, G: 0xbd, B: 0xbd, A: 0xff}); got != want {
@@ -100,11 +85,8 @@ func TestTertiaryLabelOverTheColumnIsTheCaptureReading(t *testing.T) {
 	}
 }
 
-// TestEmptyStateSpendsTertiaryLabel pins the colour the glyphs plateau at:
-// the platform's tertiary label flattened over the column's own fill, which
-// in the light appearance is the #bdbdbd the stored capture reads. A fully
-// covered pixel is painted the flattened colour exactly, so the plateau is
-// an equality and not a tolerance.
+// A fully covered pixel is painted the flattened colour exactly, so the plateau
+// is an equality and not a tolerance.
 func TestEmptyStateSpendsTertiaryLabel(t *testing.T) {
 	sh := defaultShaper(t)
 	for _, tc := range emptyStateCases {
@@ -121,8 +103,6 @@ func TestEmptyStateSpendsTertiaryLabel(t *testing.T) {
 	}
 }
 
-// assertCentred holds a glyph box's centre against its frame's, within the
-// difference the glyphs' own extents account for.
 func assertCentred(t *testing.T, what string, box image.Rectangle, frame image.Point, tolX, tolY int) {
 	t.Helper()
 	// Doubled, so a centre landing between two pixels is compared without
@@ -137,7 +117,6 @@ func assertCentred(t *testing.T, what string, box image.Rectangle, frame image.P
 	}
 }
 
-// emptyStateImage renders the pattern alone on the fill it stands on.
 func emptyStateImage(t *testing.T, sh *text.Shaper, c tokens.PlatformColors,
 	fill color.NRGBA, size image.Point) *image.RGBA {
 	t.Helper()
@@ -149,16 +128,14 @@ func emptyStateImage(t *testing.T, sh *text.Shaper, c tokens.PlatformColors,
 	})
 }
 
-// emptyStateGlyphBox is the box the painted glyphs occupy in that rendering:
-// every pixel the fill does not account for, which at a size this far above
-// the body roles is the line and nothing else.
+// Every pixel the fill does not account for counts: at a size this far above
+// the body roles, that is the line and nothing else.
 func emptyStateGlyphBox(t *testing.T, sh *text.Shaper, c tokens.PlatformColors,
 	fill color.NRGBA, size image.Point) image.Rectangle {
 	t.Helper()
 	return glyphBox(emptyStateImage(t, sh, c, fill, size), fill)
 }
 
-// glyphBox is the bounding box of everything in img that is not fill.
 func glyphBox(img *image.RGBA, fill color.NRGBA) image.Rectangle {
 	b := img.Bounds()
 	box := image.Rectangle{}
@@ -178,8 +155,8 @@ func glyphBox(img *image.RGBA, fill color.NRGBA) image.Rectangle {
 	return box
 }
 
-// plateauOf is the painted colour furthest from the fill, which is the
-// colour of the pixels the glyphs cover completely.
+// The painted colour furthest from the fill is the colour of the pixels the
+// glyphs cover completely.
 func plateauOf(img *image.RGBA, fill color.NRGBA) color.RGBA {
 	var found color.RGBA
 	far := -1
@@ -203,27 +180,20 @@ func abs(n int) int {
 	return n
 }
 
-// emptyStateDescription and the action below are the two parts that may
-// stand under the line. The description is short enough not to wrap in
-// either frame the group tests use, so its height is the same in both and
-// the block moves only because the frame grew.
+// The description is short enough not to wrap in either frame the group tests
+// use, so its height is the same in both and the block moves only because the
+// frame grew.
 const emptyStateDescription = "Choose a message in the list to read it here."
 
-// emptyStateActionSize is the box the probe control takes and
-// emptyStateActionColor what it paints, a colour no glyph in either
-// appearance comes near, so the control's own rectangle can be read straight
-// off the rendering and held against the place the group puts it.
+// The probe control paints a colour no glyph in either appearance comes near,
+// so the control's own rectangle can be read straight off the rendering.
 var (
 	emptyStateActionSize  = image.Pt(120, 24)
 	emptyStateActionColor = color.NRGBA{R: 0xff, A: 0xff}
 )
 
-// TestEmptyStateLineAloneIsTheColumnsReading holds the grown pattern against
-// what the column had before it: a props value carrying nothing but the line
-// renders the same pixels as the line laid out by itself in the frame — the
-// EmptyStateLine role, no line height, TertiaryLabel over the
-// fill, centred by the frame's own floor. Every pixel is compared, so a
-// group that moved the line by one row fails here.
+// Every pixel is compared, so a group that moved the line by one row fails
+// here.
 func TestEmptyStateLineAloneIsTheColumnsReading(t *testing.T) {
 	sh := defaultShaper(t)
 	for _, tc := range emptyStateCases {
@@ -240,13 +210,10 @@ func TestEmptyStateLineAloneIsTheColumnsReading(t *testing.T) {
 	}
 }
 
-// TestPaneSizeSetsTheLineInTheRowsStyle holds the other size the props
-// carries: a section or a field handing in the style of the rows it stands
-// for gets the line set in that style and nothing else about the pattern
-// changes. The rendering is compared with the same line laid out by itself
-// in that style, every pixel, and then with the column's own rendering,
-// which it must differ from — otherwise the style handed in was dropped and
-// the first comparison would be holding the pattern against itself.
+// The rendering is compared with the line laid out by itself in the handed
+// style, and must also differ from the column's own: otherwise the style handed
+// in was dropped and that comparison would be holding the pattern against
+// itself.
 func TestPaneSizeSetsTheLineInTheRowsStyle(t *testing.T) {
 	sh := defaultShaper(t)
 	rows := tokens.DefaultTypography.Body
@@ -271,22 +238,15 @@ func TestPaneSizeSetsTheLineInTheRowsStyle(t *testing.T) {
 	}
 }
 
-// TestEmptyStateCentresTheGroupItIsGiven holds the three parts together: a
-// line with a description and one action centre in the frame as one block,
-// not one part at a time.
+// It is read off the action, because the action is the only part whose box is
+// its own: a glyph box carries the slack the face leaves above and below the
+// text. The place the action must stand is arithmetic over the parts' heights
+// and the two gaps rather than a recorded number.
 //
-// It is read off the action, because the action is the only part whose box
-// is its own: the control paints a rectangle of a size this test states, so
-// the place the group put it is exact where a glyph box carries the slack
-// the face leaves above and below the text. The block's height is the three
-// parts' heights and the two gaps, each measured the way the pattern lays
-// it, so the place the action must stand is arithmetic rather than a
-// recorded number.
-//
-// The reading is taken twice, in a frame and in one grown by an even amount
-// on both axes, because a block standing in the middle of one frame could be
-// standing at a fixed offset instead: a centred block moves by exactly half
-// the growth and a block placed any other way does not.
+// The reading is taken twice, in a frame and in one grown by an even amount on
+// both axes, because a block standing in the middle of one frame could be
+// standing at a fixed offset instead: a centred block moves by exactly half the
+// growth and a block placed any other way does not.
 func TestEmptyStateCentresTheGroupItIsGiven(t *testing.T) {
 	sh := defaultShaper(t)
 	line := tokens.DefaultTypography.EmptyStateLine
@@ -333,8 +293,6 @@ func TestEmptyStateCentresTheGroupItIsGiven(t *testing.T) {
 	}
 }
 
-// emptyStateGroupImage renders the line, the description and one action on
-// the fill they stand on.
 func emptyStateGroupImage(t *testing.T, sh *text.Shaper, c tokens.PlatformColors,
 	fill color.NRGBA, size image.Point) *image.RGBA {
 	t.Helper()
@@ -354,9 +312,6 @@ func emptyStateGroupImage(t *testing.T, sh *text.Shaper, c tokens.PlatformColors
 	})
 }
 
-// emptyStateLineOnly renders the line by itself in the frame, in the style
-// handed over, the way a column stood it before the props value existed:
-// one line, TertiaryLabel over the fill, centred by the frame's own floor.
 func emptyStateLineOnly(t *testing.T, sh *text.Shaper, c tokens.PlatformColors,
 	fill color.NRGBA, style tokens.TextStyle, size image.Point) *image.RGBA {
 	t.Helper()
@@ -370,9 +325,8 @@ func emptyStateLineOnly(t *testing.T, sh *text.Shaper, c tokens.PlatformColors,
 	})
 }
 
-// emptyStateHeightOf is the height one part of the group takes: the text
-// laid out across the frame's width with no floor under it, which is the
-// box the pattern stacks.
+// The text laid out across the frame's width with no floor under it is the box
+// the pattern stacks.
 func emptyStateHeightOf(t *testing.T, sh *text.Shaper, style tokens.TextStyle,
 	txt string, frame image.Point, maxLines int) int {
 	t.Helper()
@@ -386,7 +340,6 @@ func emptyStateHeightOf(t *testing.T, sh *text.Shaper, style tokens.TextStyle,
 	return h
 }
 
-// boxOfColor is the bounding box of every pixel painted exactly col.
 func boxOfColor(img *image.RGBA, col color.NRGBA) image.Rectangle {
 	box := image.Rectangle{}
 	first := true
@@ -406,14 +359,12 @@ func boxOfColor(img *image.RGBA, col color.NRGBA) image.Rectangle {
 	return box
 }
 
-// longEmptyStateLine names a query far wider than the narrow frame below, set
+// The line is far wider than the narrow frame below, and the query stands
 // between the platform's quotation marks as typed.
 const longEmptyStateLine = "No Results for \u201ca query typed far longer than the column is wide\u201d"
 
-// TestALineWiderThanTheFrameIsSetOnMoreLines renders a line far wider than a
-// narrow frame and reads it back: it is taller than one line, it stays inside
-// the frame's sides and centred in it, and two lines that differ only at
-// their ends draw differently, so no part of the line was left out.
+// Two lines that differ only at their ends draw differently, so no part of the
+// line was left out.
 func TestALineWiderThanTheFrameIsSetOnMoreLines(t *testing.T) {
 	sh := defaultShaper(t)
 	frame := image.Pt(240, 400)

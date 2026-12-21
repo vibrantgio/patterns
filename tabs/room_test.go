@@ -17,12 +17,7 @@ import (
 	"github.com/vibrantgio/theme/tokens"
 )
 
-// TestTooltipInContentIsInsideWindow places a shown tooltip at the trailing
-// bottom corner of the selected tab's content, below its trigger, in a
-// window the tabs fill, and reads that it is drawn whole inside the window:
-// the tabs move the area the root set below the strip, so the tooltip takes
-// the side above and keeps inside the window's trailing edge. With no
-// available room set the same tooltip is drawn past the window's edge,
+// With no available room set the same tooltip is drawn past the window's edge,
 // which shows the reading sees it.
 func TestTooltipInContentIsInsideWindow(t *testing.T) {
 	const margin, trigger, lift = 96, 16, 8

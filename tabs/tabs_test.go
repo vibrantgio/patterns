@@ -31,19 +31,15 @@ const (
 
 var frameSize = image.Pt(frameW, frameH)
 
-// defaultShaper returns the shaper every golden here draws with: the default
-// typography's faces pinned, system fonts off, so the stored images are the
-// same on every machine. A golden test pins its faces with
-// DeterministicShaper; application code takes the fallback Shaper.
+// The default typography's faces are pinned and system fonts are off, so the
+// stored images are the same on every machine.
 func defaultShaper(t *testing.T) *text.Shaper {
 	t.Helper()
 	return tokens.DefaultTypography.DeterministicShaper()
 }
 
-// contentRect returns a layout.Widget that fills its constraints with a
-// fixed colour. A per-tab distinct colour is used so swapping the
-// selected index produces a visible diff in the tab's content region of
-// each golden.
+// A distinct colour per tab makes swapping the selected index produce a visible
+// diff in the tab's content region of each golden.
 func contentRect(c color.NRGBA) layout.Widget {
 	return func(gtx layout.Context) layout.Dimensions {
 		paint.FillShape(gtx.Ops, c, clip.Rect{Max: gtx.Constraints.Max}.Op())
@@ -58,23 +54,17 @@ func scene(w layout.Widget, bg color.NRGBA) layout.Widget {
 	}
 }
 
-// tabTitles names the three tabs in document order. Latin text in Roboto
-// rasterises identically on every machine with DeterministicShaper, so this
-// stays ASCII — no symbol reaches a stored image.
+// Latin text in Roboto rasterises identically on every machine with
+// DeterministicShaper, so this stays ASCII: no symbol reaches a stored image.
 //
-// They are short on purpose. A tab cell is Rigid and sized to its title plus
-// 2×S3 of padding, so three long titles would run off the 240 px frame; these
-// three leave the strip comfortably inside it.
+// The titles are short on purpose. A tab cell is Rigid and sized to its title
+// plus 2×S3 of padding, so three long titles would run off the 240 px frame.
 var tabTitles = []string{"Preview", "Code", "Notes"}
 
-// contentPlane is the fill every specimen here is drawn on: the platform's
-// content plane, the fill of a document column. The strip has no fill of its
-// own, so the caller passes it.
 func contentPlane(c tokens.PlatformColors) color.NRGBA { return c.ControlBackground }
 
-// threeTabs returns a deterministic three-tab fixture. The per-tab content
-// colours are unrelated to the theme so the same fixture is reused for the
-// light and dark goldens; the titles carry the typography.
+// The per-tab content colours are unrelated to the theme, so the same fixture
+// is reused for the light and dark goldens.
 func threeTabs() []tabs.Tab {
 	return []tabs.Tab{
 		{Title: tabTitles[0], Content: contentRect(color.NRGBA{R: 0xff, G: 0x40, B: 0x40, A: 0xff})},
@@ -89,7 +79,6 @@ func singleTab() []tabs.Tab {
 	}
 }
 
-// TestTabsGolden records or diffs the three Measurable goldens.
 func TestTabsGolden(t *testing.T) {
 	shaper := defaultShaper(t)
 	lightBG := color.NRGBA{R: 240, G: 240, B: 240, A: 255}
@@ -115,9 +104,7 @@ func TestTabsGolden(t *testing.T) {
 	}
 }
 
-// TestTabsSelectionUnderlineIsVisible guards the visual contract that
-// the selected tab adds selection-coloured pixels to the strip relative
-// to an unselected (out-of-range index) baseline.
+// The baseline is an out-of-range index, which selects no tab.
 func TestTabsSelectionUnderlineIsVisible(t *testing.T) {
 	shaper := defaultShaper(t)
 	bg := color.NRGBA{R: 128, G: 128, B: 128, A: 255}
@@ -135,12 +122,9 @@ func TestTabsSelectionUnderlineIsVisible(t *testing.T) {
 	}
 }
 
-// TestTheStripStandsOnTheFillItIsGiven reads the pattern's contract off
-// sampled pixels: the strip has no fill of its own, so its band is the fill
-// the caller passed and its trim is the platform's separator flattened
-// onto that same fill. Two fills are passed per scheme — the content plane
-// and the chrome material, which differ in both — so a band that answered
-// with a constant would fail one of them.
+// Two fills are passed per scheme, the content plane and the chrome material,
+// which differ in both, so a band that answered with a constant would fail one
+// of them.
 func TestTheStripStandsOnTheFillItIsGiven(t *testing.T) {
 	shaper := defaultShaper(t)
 	bg := color.NRGBA{R: 128, G: 128, B: 128, A: 255}
@@ -186,12 +170,8 @@ func TestTheStripStandsOnTheFillItIsGiven(t *testing.T) {
 	}
 }
 
-// TestTheTabsContentIsDrawnOnTheStripsFill reads the active tab's content
-// region off sampled pixels for a passed fill that differs from the content
-// plane in both schemes: the region is that fill, the same as the strip's
-// band. The active tab's content paints nothing and the scene under the
-// pattern is a grey neither scheme uses, so the region shows only what the
-// pattern paints.
+// The active tab's content paints nothing and the scene under the pattern is a
+// grey neither scheme uses, so the region shows only what the pattern paints.
 func TestTheTabsContentIsDrawnOnTheStripsFill(t *testing.T) {
 	shaper := defaultShaper(t)
 	bg := color.NRGBA{R: 128, G: 128, B: 128, A: 255}
@@ -236,8 +216,6 @@ func TestTheTabsContentIsDrawnOnTheStripsFill(t *testing.T) {
 	}
 }
 
-// ---- Interaction tests ----
-
 func liveWidget(t *testing.T, obs rx.Observable[layout.Widget]) layout.Widget {
 	t.Helper()
 	var w layout.Widget
@@ -267,20 +245,18 @@ func driveFrame(w layout.Widget, ops *op.Ops, r *gioinput.Router, size image.Poi
 	return dims
 }
 
-// TestTabsArrowAndHomeEndWrapAndFocus drives the WAI-ARIA tab pattern
-// end-to-end. A tab cell is its title plus 2×S3 = 24 px of horizontal
-// padding, never narrower than that padding alone, and stripH = 36 px (the
-// Comfortable control height; PxPerDp = 1). Tab 0 is "Preview", so it
-// is wider than the 24 px minimum and starts at x = 0 — a pointer click at
-// (12, 20) lands squarely inside it whatever the title.
+// A tab cell is its title plus 2×S3 = 24 px of horizontal padding, never
+// narrower than that padding alone. stripH is the Comfortable control height,
+// and PxPerDp = 1. Tab 0 is "Preview", so it is wider than the 24 px minimum
+// and starts at x = 0: a pointer click at (12, 20) lands inside it whatever the
+// title.
 //
-// Focus-follows-selection is verified using the "Enter trick": each
-// arrow / Home / End press is followed by a Press+Release of NameReturn
-// on the now-focused tab's widget.Clickable. The OnSelect callback fires
-// twice — once for the navigation key (target index) and again for
-// Enter (same target). If focus had not moved with selection, Enter
-// would re-fire the previous tab's index instead, and the sequence
-// would diverge from the expected list below.
+// Focus-follows-selection is verified with the "Enter trick": each arrow, Home
+// or End press is followed by a Press+Release of NameReturn on the now-focused
+// tab's widget.Clickable. The OnSelect callback fires twice, once for the
+// navigation key and again for Enter. If focus had not moved with selection,
+// Enter would re-fire the previous tab's index instead, and the sequence would
+// diverge from the expected list below.
 func TestTabsArrowAndHomeEndWrapAndFocus(t *testing.T) {
 	var calls []int
 	props := tabs.Props{
@@ -298,7 +274,6 @@ func TestTabsArrowAndHomeEndWrapAndFocus(t *testing.T) {
 	driveFrame(w, ops, r, frameSize)
 	driveFrame(w, ops, r, frameSize)
 
-	// Click tab 0 → OnSelect(0) and focus moves to tab 0.
 	hit := f32.Pt(12, 20)
 	r.Queue(
 		pointer.Event{Kind: pointer.Press, Position: hit, Source: pointer.Touch},
@@ -306,10 +281,8 @@ func TestTabsArrowAndHomeEndWrapAndFocus(t *testing.T) {
 	)
 	driveFrame(w, ops, r, frameSize)
 
-	// pressKey sends a navigation key, drives a frame so the FocusCmd is
-	// applied, then sends Enter Press+Release on the now-focused tab and
-	// drives another frame so widget.Clickable.Clicked observes the
-	// matched key pair. Two OnSelect calls per step: navigation + Enter.
+	// A frame after the navigation key applies the FocusCmd, and a frame after
+	// Enter lets widget.Clickable.Clicked observe the matched key pair.
 	pressKey := func(name key.Name) {
 		r.Queue(key.Event{Name: name, State: key.Press})
 		driveFrame(w, ops, r, frameSize)
@@ -320,12 +293,12 @@ func TestTabsArrowAndHomeEndWrapAndFocus(t *testing.T) {
 		driveFrame(w, ops, r, frameSize)
 	}
 
-	pressKey(key.NameRightArrow) // → tab 1, Enter on tab 1
-	pressKey(key.NameRightArrow) // → tab 2, Enter on tab 2
-	pressKey(key.NameRightArrow) // wrap → tab 0, Enter on tab 0
-	pressKey(key.NameLeftArrow)  // wrap → tab 2, Enter on tab 2
-	pressKey(key.NameHome)       // → tab 0, Enter on tab 0
-	pressKey(key.NameEnd)        // → tab 2, Enter on tab 2
+	pressKey(key.NameRightArrow)
+	pressKey(key.NameRightArrow)
+	pressKey(key.NameRightArrow)
+	pressKey(key.NameLeftArrow)
+	pressKey(key.NameHome)
+	pressKey(key.NameEnd)
 
 	want := []int{
 		0,    // initial click
@@ -353,9 +326,7 @@ func equalInts(a, b []int) bool {
 	return true
 }
 
-// densityTheme returns a theme whose density is d, with sharp corners
-// for golden determinism — the injection idiom, mirroring components'
-// density tests.
+// Sharp corners keep the goldens deterministic.
 func densityTheme(d tokens.Density) theme.Theme {
 	th := theme.Default()
 	th.Density = rx.Of(d)
@@ -363,10 +334,6 @@ func densityTheme(d tokens.Density) theme.Theme {
 	return th
 }
 
-// TestTabsCompactGolden records or diffs the compact-density golden
-// through the LIVE pipeline (the static Render path is frozen at
-// tokens.Comfortable): the strip height drops from 36 to 28 dp
-// (ControlHeight) and the tab's content region grows by the difference.
 func TestTabsCompactGolden(t *testing.T) {
 	lightBG := color.NRGBA{R: 240, G: 240, B: 240, A: 255}
 	props := tabs.Props{Tabs: threeTabs(), Selected: rx.Of(0), Shaper: defaultShaper(t), Fill: contentPlane}

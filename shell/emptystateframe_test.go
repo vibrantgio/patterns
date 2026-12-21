@@ -13,10 +13,7 @@ import (
 	"github.com/vibrantgio/theme/tokens"
 )
 
-// TestEmptyStateFrameTakesNoLane holds the frame an empty state centres in
-// against the bar the region's rows would scroll under: an empty region
-// shows no bar, so the frame is the full frame whether the bar stands or
-// fades. Both densities are read, so a lane in device pixels cannot hide.
+// Both densities are read, so a lane in device pixels cannot hide.
 func TestEmptyStateFrameTakesNoLane(t *testing.T) {
 	c := tokens.PlatformLight
 	fading := scrollbar.FromTokens(c, c.ControlBackground)

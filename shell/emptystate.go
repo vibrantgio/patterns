@@ -17,96 +17,60 @@ import (
 	"github.com/vibrantgio/theme/typeset"
 )
 
-// EmptyStateDescriptionGap is the room between the line and the description
-// under it, and EmptyStateActionsGap the room above the actions row.
-//
-// NEITHER IS MEASURED: no stored capture holds the platform's content
-// unavailable view, so there is no reading of the room between its three
-// parts. Both are steps of the spacing scale — the description a step of 8
-// and the actions a step of 16 — which keeps the description tied to the
-// line it belongs to and the controls parted from both.
+// The description gap is applied between the line and the description, and the
+// actions gap above the actions row. UNMEASURED: no stored capture holds the
+// platform's content unavailable view. Both are steps of the spacing scale,
+// which keeps the description tied to its line and the controls parted from
+// both.
 var (
 	EmptyStateDescriptionGap = unit.Dp(tokens.Spacing.S2)
 	EmptyStateActionsGap     = unit.Dp(tokens.Spacing.S4)
 )
 
-// EmptyStateProps states one empty state: the line, what may stand under it,
-// and the size the line is set at.
 type EmptyStateProps struct {
-	// Line is the application's own sentence saying why there is nothing to
-	// show: nothing selected, nothing in the collection, content still
-	// arriving, a read that failed. It names no control — a control is
-	// handed in through Actions. A line wider than the frame is set on more
-	// lines, each centred across the frame, and no part of it is left out.
-	// An empty Line paints nothing.
+	// The line names no control: a control is handed in through Actions. An empty
+	// Line paints nothing.
 	Line string
 
-	// Description is what may stand under the line to say more. It is
-	// optional, it wraps across the frame it is given, and it is set in the
-	// body role in SecondaryLabel over the fill: the platform's content
-	// unavailable view sets its description in the body text style one step
-	// of label contrast below its own line, and no capture of that view is
-	// stored, so the body role is the nearest the type set carries.
+	// The platform's content unavailable view sets its description in the body
+	// text style one step of label contrast below its own line. No capture of that
+	// view is stored, so the body role is the nearest the type set carries.
 	Description string
 
-	// Actions are the controls the caller hands in for the region to offer,
-	// laid in one row under the description at the platform's control gap,
-	// [PlatformToolbar]'s ControlGap, and centred with the rest. They are
-	// optional. Each stands on the row's own middle, so controls of
-	// different heights share one centre line.
 	Actions []layout.Widget
 
-	// LineStyle is the text style the line is set in. The zero value is the
-	// column's reading: the EmptyStateLine role, with no line height, which
-	// is what a content column stands. A pane's section or a
-	// sheet's field hands in the style of the rows it stands for instead, so
-	// that a line replacing four rows is set at the size those rows are.
+	// The zero value is the column's reading: the EmptyStateLine role, with no line
+	// height. A pane's section or a sheet's field hands in the style of the rows it
+	// stands for instead, so that a line replacing four rows is set at the size
+	// those rows are.
 	//
-	// It is one field rather than a second constructor because the two
-	// sizes are one pattern in two frames, not two patterns: everything else
-	// — the colour, the centring, the parts under the line — is the same,
-	// and a caller already handing over a props value states the size in it
-	// rather than choosing a call. A zero value taking the platform's
-	// reading is this package's idiom; [ToolbarMetrics] resolves the same
-	// way.
+	// It is one field rather than a second constructor because the two sizes are
+	// one pattern in two frames, not two patterns.
 	LineStyle tokens.TextStyle
 }
 
-// EmptyState paints what a region with nothing to show stands in place of
-// its content: the line saying why there is none, the description that may
-// stand under it, and the actions that may stand under that, centred both
-// ways in the frame as one group. It is read and never operated — the
-// affordance belongs to the controls in Actions — and it is not content: it
-// does not stand on the region's measure.
-//
-// THE CALLER HANDS IT THE COLUMN'S FULL FRAME, the toolbar's share
-// included, because that is the frame the group centres in. MEASURED off
-// reference/macos/mail-empty-column-light.png and mail-empty-column-dark.png:
-// the line's own frame is 35 px tall at window y 450 and the column's spans
-// y 30–905, so both centres stand at 467.5, where a line centred on the row
-// below the toolbar would stand 26 px lower.
+// The caller hands it the column's full frame, the toolbar's share included,
+// because that is the frame the group centres in. MEASURED,
+// mail-empty-column-light.png and mail-empty-column-dark.png: the line's own
+// frame is 35 px tall at window y 450 and the column's spans y 30–905, so both
+// centres stand at 467.5, where a line centred on the row below the toolbar
+// would stand 26 px lower.
 //
 // The line's colour is TertiaryLabel over fill, the fill the region paints.
-// MEASURED off the same pair: the glyphs plateau at #bdbdbd light on
-// #ffffff and #595f62 dark on #232a2e, which is TertiaryLabel flattened
-// over the column and no coverage of SecondaryLabel.
-//
-// The line is set in the typeface and the weight the body role carries, at
-// the size [EmptyStateProps.LineStyle] resolves to.
+// MEASURED off the same pair: the glyphs plateau at #bdbdbd light on #ffffff
+// and #595f62 dark on #232a2e, which is TertiaryLabel flattened over the column
+// and no coverage of SecondaryLabel.
 func EmptyState(gtx layout.Context, sh *text.Shaper, c tokens.PlatformColors, typ tokens.Typography,
 	fill color.NRGBA, p EmptyStateProps) layout.Dimensions {
 	frame := gtx.Constraints.Max
 	if p.Line == "" || frame.X <= 0 || frame.Y <= 0 {
 		return layout.Dimensions{Size: frame}
 	}
-	// The group is laid out across the frame's width at its own height and
-	// then moved down as one block, which is what centres the parts
-	// together rather than each in a share of its own.
+	// The group is laid out at its own height and then moved down as one block,
+	// which centres the parts together rather than each in a share of its own.
 	//
-	// The group is placed only after it is measured, and the actions in it
-	// are centred across the width, so no part's offset is known while it is
-	// laid out: the group is laid out with an [attachment.Surfaces] set, and the
-	// tooltip surfaces in it are placed once the group is placed.
+	// No part's offset is known while the group is laid out, so the tooltip
+	// surfaces in it are placed once the group is placed.
 	ggtx, surfaces := attachment.WithSurfaces(gtx)
 	ggtx = typeset.WithFill(ggtx, fill)
 	ggtx.Constraints = layout.Constraints{Min: image.Pt(frame.X, 0), Max: frame}
@@ -115,8 +79,8 @@ func EmptyState(gtx layout.Context, sh *text.Shaper, c tokens.PlatformColors, ty
 	call := rec.Stop()
 	above := 0
 	if surplus := frame.Y - height; surplus > 0 {
-		// Half above rounded down, as typeset splits a floor's surplus, so
-		// a line standing alone lands where it stood before the group.
+		// Half above rounded down, as typeset splits a floor's surplus, so a line
+		// standing alone lands where typeset alone puts it.
 		above = surplus / 2
 	}
 	off := op.Offset(image.Pt(0, above)).Push(gtx.Ops)
@@ -126,18 +90,14 @@ func EmptyState(gtx layout.Context, sh *text.Shaper, c tokens.PlatformColors, ty
 	return layout.Dimensions{Size: frame}
 }
 
-// EmptyStateFrame returns the frame an empty state centres in for a region
-// whose rows would scroll under bar: the full frame. An empty region shows no
-// bar, and a lane exists only for a bar that is drawn, so the region takes no
-// lane whether bar stands or fades.
+// An empty region shows no bar, and a lane exists only for a bar that is drawn,
+// so the region takes no lane whether bar stands or fades.
 func EmptyStateFrame(gtx layout.Context, frame image.Point, bar scrollbar.Style) image.Point {
 	return frame
 }
 
-// emptyStateGroup draws the parts one under the other across the width gtx
-// gives and reports the block's own height. Each part is recorded and
-// replayed at the running offset, so the block measures itself as it draws
-// and no part is laid out twice.
+// Each part is recorded and replayed at the running offset, so no part is laid
+// out twice.
 func emptyStateGroup(gtx layout.Context, sh *text.Shaper, c tokens.PlatformColors, typ tokens.Typography,
 	fill color.NRGBA, p EmptyStateProps) int {
 	y := 0
@@ -176,8 +136,6 @@ func emptyStateGroup(gtx layout.Context, sh *text.Shaper, c tokens.PlatformColor
 	return y
 }
 
-// emptyStateLineStyle answers the style the line is set in: the caller's,
-// or the column's reading where the caller states none.
 func emptyStateLineStyle(typ tokens.Typography, style tokens.TextStyle) tokens.TextStyle {
 	if style.Size > 0 {
 		return style
@@ -189,13 +147,8 @@ func emptyStateLineStyle(typ tokens.Typography, style tokens.TextStyle) tokens.T
 	return style
 }
 
-// emptyStateActions draws the controls in one row, parted by gap and centred
-// across the width gtx gives. The row is as tall as its tallest control and
-// every control stands on the row's middle.
-//
-// A control's offset is decided only after every control is measured, so
-// each is laid out with an [attachment.Surfaces] set, and the tooltip surfaces
-// in it are placed once the control is placed.
+// A control's offset is decided only after every control is measured, so the
+// tooltip surfaces in each control are placed once the control is placed.
 func emptyStateActions(gtx layout.Context, actions []layout.Widget, gap int) layout.Dimensions {
 	full := gtx.Constraints.Max
 	agtx := gtx

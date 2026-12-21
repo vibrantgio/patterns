@@ -8,11 +8,11 @@ import (
 	"github.com/vibrantgio/components/attachment"
 )
 
-// WithAvailableRoom returns gtx with r set as the available room, in gtx's
-// own coordinates: the rectangle a floating surface laid out under gtx may be
-// placed in. A window's root sets it to the window's content area before it
-// lays out its arrangement; every layout below moves it, with the floating
-// surfaces, by [attachment.AvailableRoomAt] and [attachment.PlacingFlex].
+// r is in gtx's own coordinates. A window's root sets it to the window's content
+// area before it lays out its arrangement; every layout below moves it, with
+// the floating surfaces, by [attachment.AvailableRoomAt] and
+// [attachment.PlacingFlex]. A layout that pushes an offset without moving them
+// places the surface away from its anchor.
 //
 // The value is defined in [github.com/vibrantgio/mvu/desktop], so
 // [CapChrome] and every [github.com/vibrantgio/mvu/desktop.CapTop] move it by
