@@ -2,7 +2,8 @@
 // Settings item of the application menu that opens it.
 //
 // The application gives the window its groups, in its own order. Each
-// group has an optional title and a stream of its content, and the window
+// group has an optional title and builds the stream of its content from
+// the theme of the window, and the window
 // draws each group as a group of the group pattern: a hairline around the
 // content. The window draws the latest value of each group's stream in the
 // theme's latest values. A change of a setting comes back to the window in
@@ -15,6 +16,8 @@
 // item in its menu bar, the stream in its merge, and its own cases in its
 // update:
 //
+//	// general builds the group's content from the window's theme:
+//	// func general(th rx.Observable[theme.Theme]) rx.Observable[layout.Widget]
 //	prefs := settings.New(th, settings.Group{Title: "General", Content: general})
 //	menu := desktop.NewMenuBar(w, append(own, prefs.Item())...)
 //	models, runner := mvu.Loop(rx.Merge(w.Messages(), menu.Messages(), prefs.Messages()), init, update)
@@ -68,18 +71,22 @@ const Width = 400
 const tallest = 4000
 
 // Group is one group of the Settings window. Content draws what the group
-// holds, under its title. The window draws its groups when each Content
-// and the theme have given a value. Each window that the item opens
-// subscribes Content again, so Content gives its latest value to each
-// subscriber, as an mvu/stream Value does.
+// holds, under its title. The window draws its groups when each content
+// and the theme have given a value. Each window that the item opens calls
+// Content again, so the streams that Content uses give their latest value
+// to each subscriber, as an mvu/stream Value does.
 type Group struct {
 	// Title names what the group holds. Empty leaves the group without a
 	// title.
 	Title string
-	// Content is the stream of what the group holds. A content is as wide
-	// as the group, and it reports the height it needs; it does not fill
-	// the height of its constraints. New panics when Content is nil.
-	Content rx.Observable[layout.Widget]
+	// Content builds the stream of what the group holds from the theme of
+	// the window. The window lays out on a goroutine of its own, and Gio's
+	// shaper is not safe on two goroutines: so the content draws its text
+	// only from this theme, never from the theme of the main window. A
+	// content is as wide as the group, and it reports the height it needs;
+	// it does not fill the height of its constraints. New panics when
+	// Content is nil.
+	Content func(th rx.Observable[theme.Theme]) rx.Observable[layout.Widget]
 }
 
 // Message is the message of the Settings item. The application gives it to
@@ -191,7 +198,7 @@ func (s *Settings) run(w *mvu.Window) error {
 			s.in <- mvu.MessageOp{Message: m}
 		}
 	})
-	err := s.render(w, s.layer(w))
+	err := s.render(w, s.layer(w, s.windowTheme()))
 	forward.Wait()
 	return err
 }
@@ -207,6 +214,17 @@ func (s *Settings) opening() int32 {
 	return int32(2 * tokens.Spacing.S5)
 }
 
+// windowTheme returns the values of the application's theme with a shaper
+// of their own. Each window calls it once, because each window lays out on
+// its own goroutine.
+func (s *Settings) windowTheme() rx.Observable[theme.Theme] {
+	shapers := new(tokens.Shapers)
+	return rx.Map(s.theme, func(t theme.Theme) theme.Theme {
+		t.Typography = rx.Map(t.Typography, shapers.Of)
+		return t
+	})
+}
+
 // look is the theme's latest values that the window draws in.
 type look struct {
 	colors  tokens.PlatformColors
@@ -217,9 +235,9 @@ type look struct {
 }
 
 // layer is the window's one layer: its groups' latest contents in the
-// theme's latest values.
-func (s *Settings) layer(w *mvu.Window) rx.Observable[layout.Widget] {
-	looks := rx.SwitchMap(s.theme, func(t theme.Theme) rx.Observable[look] {
+// latest values of the window's theme th.
+func (s *Settings) layer(w *mvu.Window, th rx.Observable[theme.Theme]) rx.Observable[layout.Widget] {
+	looks := rx.SwitchMap(th, func(t theme.Theme) rx.Observable[look] {
 		return rx.Map(rx.CombineLatest4(t.Platform, t.Spacing, t.Radius, t.Typography),
 			func(n rx.Tuple4[tokens.PlatformColors, tokens.SpacingScale, tokens.RadiusScale, tokens.Typography]) look {
 				return look{colors: n.First, spacing: n.Second, radius: n.Third, title: group.TitleStyle(n.Fourth), shaper: n.Fourth.Shaper()}
@@ -229,7 +247,7 @@ func (s *Settings) layer(w *mvu.Window) rx.Observable[layout.Widget] {
 	if len(s.groups) > 0 {
 		streams := make([]rx.Observable[layout.Widget], len(s.groups))
 		for i, g := range s.groups {
-			streams[i] = g.Content
+			streams[i] = g.Content(th)
 		}
 		contents = rx.CombineLatest(streams...)
 	}

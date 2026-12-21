@@ -24,6 +24,11 @@ func rowOf(height unit.Dp) layout.Widget {
 	}
 }
 
+// fixed returns a content that gives obs in each window's theme.
+func fixed(obs rx.Observable[layout.Widget]) func(rx.Observable[theme.Theme]) rx.Observable[layout.Widget] {
+	return func(rx.Observable[theme.Theme]) rx.Observable[layout.Widget] { return obs }
+}
+
 // testLook is the look of the default theme, with a shaper that gives the
 // same text on each machine.
 func testLook() look {
@@ -58,7 +63,7 @@ func drawnHeight(t *testing.T, s *Settings, scale float32, contents ...layout.Wi
 // and content, and the gap between two groups. The window's present height
 // does not limit the height it asks for.
 func TestTheWindowIsAsTallAsItsGroups(t *testing.T) {
-	s := New(rx.Of(theme.Default()), Group{Content: rx.Of[layout.Widget](nil)}, Group{Content: rx.Of[layout.Widget](nil)})
+	s := New(rx.Of(theme.Default()), Group{Content: fixed(rx.Of[layout.Widget](nil))}, Group{Content: fixed(rx.Of[layout.Widget](nil))})
 	margin, pad := int32(tokens.Spacing.S5), int32(tokens.Spacing.S4)
 	for _, scale := range []float32{1, 2} {
 		got := drawnHeight(t, s, scale, rowOf(40), rowOf(80))
@@ -73,8 +78,8 @@ func TestTheWindowIsAsTallAsItsGroups(t *testing.T) {
 	if got, want := drawnHeight(t, New(rx.Of(theme.Default())), 1), 2*margin; got != want {
 		t.Errorf("a window with no group asks for %d dp, want the margins, %d", got, want)
 	}
-	titled := New(rx.Of(theme.Default()), Group{Title: "General", Content: rx.Of[layout.Widget](nil)})
-	if got, untitled := drawnHeight(t, titled, 1, rowOf(40)), drawnHeight(t, New(rx.Of(theme.Default()), Group{Content: rx.Of[layout.Widget](nil)}), 1, rowOf(40)); got <= untitled {
+	titled := New(rx.Of(theme.Default()), Group{Title: "General", Content: fixed(rx.Of[layout.Widget](nil))})
+	if got, untitled := drawnHeight(t, titled, 1, rowOf(40)), drawnHeight(t, New(rx.Of(theme.Default()), Group{Content: fixed(rx.Of[layout.Widget](nil))}), 1, rowOf(40)); got <= untitled {
 		t.Errorf("a titled group asks for %d dp, want more than the %d dp of an untitled one", got, untitled)
 	}
 }
@@ -83,12 +88,12 @@ func TestTheWindowIsAsTallAsItsGroups(t *testing.T) {
 // need a new height, and the next window opens at the last height.
 func TestTheLayerAsksForASizeWhenTheGroupsChange(t *testing.T) {
 	content := make(chan layout.Widget, 1)
-	s := New(rx.Of(theme.Default()), Group{Content: rx.Recv(content)})
+	s := New(rx.Of(theme.Default()), Group{Content: fixed(rx.Recv(content))})
 	if got, want := s.opening(), int32(2*tokens.Spacing.S5); got != want {
 		t.Fatalf("a first window opens at %d dp, want the margins, %d", got, want)
 	}
 	widgets := make(chan layout.Widget, 4)
-	sub := s.layer(mvu.NewWindow()).Subscribe(rx.GoroutineContext(), func(w layout.Widget, _ error, done bool) {
+	sub := s.layer(mvu.NewWindow(), s.windowTheme()).Subscribe(rx.GoroutineContext(), func(w layout.Widget, _ error, done bool) {
 		if !done {
 			widgets <- w
 		}
@@ -231,7 +236,7 @@ func (errMessage) Error() string { return "a message that is an error" }
 // limit, and no taller.
 func TestAContentThatFillsItsConstraintsStopsAtTheLimit(t *testing.T) {
 	fill := func(gtx layout.Context) layout.Dimensions { return layout.Dimensions{Size: gtx.Constraints.Max} }
-	s := New(rx.Of(theme.Default()), Group{Content: rx.Of[layout.Widget](fill)}, Group{Content: rx.Of[layout.Widget](fill)})
+	s := New(rx.Of(theme.Default()), Group{Content: fixed(rx.Of[layout.Widget](fill))}, Group{Content: fixed(rx.Of[layout.Widget](fill))})
 	for _, scale := range []float32{1, 2} {
 		if got := drawnHeight(t, s, scale, fill, fill); got != tallest {
 			t.Errorf("at scale %v two filling groups ask for %d dp, want the limit, %d", scale, got, tallest)

@@ -111,8 +111,8 @@ func windowChild() int {
 	heights1 := make(chan unit.Dp, 1)
 	heights1 <- 60
 	s := New(rx.Of(theme.Default()),
-		Group{Content: sender(0, rx.Of[unit.Dp](40), done0)},
-		Group{Content: sender(1, rx.Recv(heights1), done1)},
+		Group{Content: fixed(sender(0, rx.Of[unit.Dp](40), done0))},
+		Group{Content: fixed(sender(1, rx.Recv(heights1), done1))},
 	)
 
 	// The probe runs on the Settings window's goroutine. It reports the
