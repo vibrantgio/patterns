@@ -45,6 +45,7 @@ import (
 	"gioui.org/unit"
 
 	"github.com/reactivego/rx"
+	"github.com/vibrantgio/components/attachment"
 	pllayout "github.com/vibrantgio/components/layout"
 	"github.com/vibrantgio/patterns/internal/surface"
 	vgcolor "github.com/vibrantgio/theme/color"
@@ -206,7 +207,7 @@ func draw(
 		rec := op.Record(gtx.Ops)
 		cgtx := gtx
 		cgtx.Constraints.Min.Y = 0
-		dims := layout.UniformInset(pad).Layout(cgtx, func(gtx layout.Context) layout.Dimensions {
+		dims := inset(cgtx, layout.UniformInset(pad), func(gtx layout.Context) layout.Dimensions {
 			if len(ws) == 0 {
 				return layout.Dimensions{}
 			}
@@ -221,7 +222,7 @@ func draw(
 	surface.Group(gtx, image.Rectangle{Max: size}, r, hairline)
 
 	if props.Scroll == nil {
-		layout.UniformInset(pad).Layout(gtx, func(gtx layout.Context) layout.Dimensions {
+		inset(gtx, layout.UniformInset(pad), func(gtx layout.Context) layout.Dimensions {
 			return stack(gtx, gap, ws...)
 		})
 		return layout.Dimensions{Size: size}
@@ -230,7 +231,7 @@ func draw(
 	top, scrollPad := 0, layout.UniformInset(pad)
 	if len(ws) > 0 {
 		in := layout.Inset{Top: pad, Left: pad, Right: pad}
-		dims := in.Layout(gtx, func(gtx layout.Context) layout.Dimensions {
+		dims := inset(gtx, in, func(gtx layout.Context) layout.Dimensions {
 			gtx.Constraints.Min = image.Point{}
 			return stack(gtx, gap, ws...)
 		})
@@ -241,7 +242,7 @@ func draw(
 	frame := image.Rect(0, top, size.X, size.Y)
 	defer clip.Rect(frame).Push(gtx.Ops).Pop()
 	defer op.Offset(frame.Min).Push(gtx.Ops).Pop()
-	sgtx := gtx
+	sgtx := attachment.AvailableRoomAt(gtx, frame.Min)
 	sgtx.Constraints = layout.Exact(frame.Size())
 	props.Scroll(sgtx, scrollPad)
 
@@ -304,7 +305,34 @@ func stack(gtx layout.Context, gapPx int, children ...layout.Widget) layout.Dime
 	if len(ws) == 0 {
 		return layout.Dimensions{Size: gtx.Constraints.Max}
 	}
+	// The column of rigid children, with the default spacing and the start
+	// alignment, places each child at the sum of the heights before it, and
+	// it lays the children out in order. So that sum is known when a child
+	// is laid out, and the available room moves by it.
+	y := 0
+	for i, w := range ws {
+		ws[i] = func(gtx layout.Context) layout.Dimensions {
+			dims := w(attachment.AvailableRoomAt(gtx, image.Pt(0, y)))
+			y += dims.Size.Y
+			return dims
+		}
+	}
 	return pllayout.Col(gtx, ws...)
+}
+
+// inset lays w out inside in, as in.Layout does. A floating surface in w is
+// placed in the window's available room, so the room moves by the offset at
+// which in.Layout places w: the left and top inset, or zero on an axis where
+// the constraints are too small for the inset.
+func inset(gtx layout.Context, in layout.Inset, w layout.Widget) layout.Dimensions {
+	off := image.Pt(gtx.Dp(in.Left), gtx.Dp(in.Top))
+	if gtx.Constraints.Max.X < off.X+gtx.Dp(in.Right) {
+		off.X = 0
+	}
+	if gtx.Constraints.Max.Y < off.Y+gtx.Dp(in.Bottom) {
+		off.Y = 0
+	}
+	return in.Layout(attachment.AvailableRoomAt(gtx, off), w)
 }
 
 // gapWidget reserves gapPx vertical pixels and zero horizontal space.

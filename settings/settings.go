@@ -48,6 +48,7 @@ import (
 
 	"github.com/reactivego/rx"
 
+	"github.com/vibrantgio/components/attachment"
 	"github.com/vibrantgio/mvu"
 	"github.com/vibrantgio/mvu/desktop"
 	"github.com/vibrantgio/patterns/group"
@@ -280,6 +281,7 @@ func (s *Settings) layer(w sizer, th rx.Observable[theme.Theme]) rx.Observable[l
 // the groups need.
 func (s *Settings) draw(gtx layout.Context, lk look, contents []layout.Widget, ask func(height int32)) layout.Dimensions {
 	size := gtx.Constraints.Max
+	gtx = attachment.WithAvailableRoom(gtx, image.Rectangle{Max: size})
 	paint.FillShape(gtx.Ops, lk.colors.WindowBackground, clip.Rect{Max: size}.Op())
 	// A group paints no fill, so its content stands on the window's fill.
 	gtx = typeset.WithFill(gtx, lk.colors.WindowBackground)
@@ -292,7 +294,7 @@ func (s *Settings) draw(gtx layout.Context, lk look, contents []layout.Widget, a
 		if i > 0 {
 			y += gap
 		}
-		ggtx := gtx
+		ggtx := attachment.AvailableRoomAt(gtx, image.Pt(margin, y))
 		// A group is as tall as it needs, whatever the window's height is
 		// now: the window takes the height of its groups.
 		ggtx.Constraints = layout.Constraints{
