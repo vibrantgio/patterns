@@ -68,9 +68,8 @@ type Props struct {
 	Axis layout.Axis
 
 	// In pixels along Axis from the origin of the context the splitter is laid
-	// out in. The line is drawn there and a drag is measured from there. The
-	// splitter keeps no boundary: the caller passes back the value OnChange
-	// reported. A caller holding dp converts with gtx.Dp on the way in and
+	// out in. The line is drawn there and a drag is measured from there. A
+	// caller holding dp converts with gtx.Dp on the way in and
 	// divides by gtx.Metric.PxPerDp on the way out.
 	Boundary float32
 

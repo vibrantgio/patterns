@@ -373,8 +373,6 @@ func densityTheme(d tokens.Density) theme.Theme {
 	return th
 }
 
-// The static Render path is fixed at tokens.Comfortable, so this golden goes
-// through the live pipeline.
 func TestSidebarCompactGolden(t *testing.T) {
 	lightBG := color.NRGBA{R: 240, G: 240, B: 240, A: 255}
 	props := sidebar.Props{Items: navItems(3, 1), Collapsed: rx.Of(false), Shaper: defaultShaper(t)}

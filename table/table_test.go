@@ -26,8 +26,6 @@ import (
 	"github.com/vibrantgio/theme/tokens"
 )
 
-// The body fits far fewer rows than the smallest dataset, so the visible-row
-// bound stays well below it.
 const (
 	viewW = 480
 	viewH = 360
@@ -188,8 +186,6 @@ func textCell(shaper *text.Shaper, f func(int) string) func(int) layout.Widget {
 	}
 }
 
-// The static Render path is fixed at tokens.Comfortable, so these goldens go
-// through the live pipeline.
 func TestTableGolden(t *testing.T) {
 	shaper := defaultShaper(t)
 	lightBG := color.NRGBA{R: 240, G: 240, B: 240, A: 255}
