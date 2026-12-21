@@ -53,6 +53,7 @@ import (
 	"github.com/vibrantgio/patterns/group"
 	"github.com/vibrantgio/theme/theme"
 	"github.com/vibrantgio/theme/tokens"
+	"github.com/vibrantgio/theme/typeset"
 )
 
 // Title is the title of the Settings window. TextEdit's and Dictionary's
@@ -83,8 +84,9 @@ type Group struct {
 	// shaper is not safe on two goroutines: so the content draws its text
 	// only from this theme, never from the theme of the main window. A
 	// content is as wide as the group, and it reports the height it needs;
-	// it does not fill the height of its constraints. New panics when
-	// Content is nil.
+	// it does not fill the height of its constraints. The content stands
+	// on the window's fill, and the window gives it that fill with
+	// typeset.WithFill. New panics when Content is nil.
 	Content func(th rx.Observable[theme.Theme]) rx.Observable[layout.Widget]
 }
 
@@ -279,6 +281,8 @@ func (s *Settings) layer(w sizer, th rx.Observable[theme.Theme]) rx.Observable[l
 func (s *Settings) draw(gtx layout.Context, lk look, contents []layout.Widget, ask func(height int32)) layout.Dimensions {
 	size := gtx.Constraints.Max
 	paint.FillShape(gtx.Ops, lk.colors.WindowBackground, clip.Rect{Max: size}.Op())
+	// A group paints no fill, so its content stands on the window's fill.
+	gtx = typeset.WithFill(gtx, lk.colors.WindowBackground)
 
 	margin := gtx.Dp(unit.Dp(lk.spacing.S5))
 	gap := gtx.Dp(unit.Dp(lk.spacing.S5))

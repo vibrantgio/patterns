@@ -53,6 +53,10 @@ const perGroup = 60
 type sent struct{ group, n int }
 
 func TestMain(m *testing.M) {
+	if scenario := os.Getenv(sliderChildEnv); scenario != "" {
+		go func() { os.Exit(sliderChild(scenario)) }()
+		app.Main()
+	}
 	if os.Getenv(windowChildEnv) == "" {
 		os.Exit(m.Run())
 	}
