@@ -7,7 +7,7 @@ require (
 	github.com/reactivego/rx v0.3.0
 	github.com/vibrantgio/components v1.7.2
 	github.com/vibrantgio/effects v0.5.2
-	github.com/vibrantgio/mvu v1.1.8-0.20261221000515-8c9514b6d709
+	github.com/vibrantgio/mvu v1.1.8-0.20261221015352-2f8b181c7e87
 	github.com/vibrantgio/mvu/desktop v1.1.8-0.20261221000515-8c9514b6d709
 	github.com/vibrantgio/theme v1.6.3-0.20261221012807-d64c0cae746a
 	golang.org/x/image v0.44.0

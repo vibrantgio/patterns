@@ -2,6 +2,7 @@ package settings
 
 import (
 	"image"
+	"slices"
 	"testing"
 	"time"
 
@@ -84,44 +85,71 @@ func TestTheWindowIsAsTallAsItsGroups(t *testing.T) {
 	}
 }
 
-// The window's layer asks the window for a new size only when its groups
-// need a new height, and the next window opens at the last height.
-func TestTheLayerAsksForASizeWhenTheGroupsChange(t *testing.T) {
-	content := make(chan layout.Widget, 1)
-	s := New(rx.Of(theme.Default()), Group{Content: fixed(rx.Recv(content))})
-	if got, want := s.opening(), int32(2*tokens.Spacing.S5); got != want {
-		t.Fatalf("a first window opens at %d dp, want the margins, %d", got, want)
-	}
-	widgets := make(chan layout.Widget, 4)
-	sub := s.layer(mvu.NewWindow(), s.windowTheme()).Subscribe(rx.GoroutineContext(), func(w layout.Widget, _ error, done bool) {
-		if !done {
-			widgets <- w
-		}
-	})
-	defer sub.Unsubscribe()
+// sizeFunc records the size requests of a window's layer.
+type sizeFunc func(width, height unit.Dp)
 
-	frame := func(row unit.Dp) {
-		t.Helper()
-		content <- rowOf(row)
-		select {
-		case w := <-widgets:
-			w(layout.Context{
-				Ops:         new(op.Ops),
-				Metric:      unit.Metric{PxPerDp: 1, PxPerSp: 1},
-				Constraints: layout.Exact(image.Pt(Width, 100)),
-			})
-		case <-time.After(5 * time.Second):
-			t.Fatal("the layer gave no value for a new content")
+func (f sizeFunc) FixSize(width, height unit.Dp) { f(width, height) }
+
+// A window's layer asks for a new size only when its groups need a new
+// height. A second window asks for the size of its own groups, and takes
+// no height from the first.
+func TestEachWindowAsksForTheSizeOfItsOwnGroups(t *testing.T) {
+	contents := make(chan chan layout.Widget, 2)
+	s := New(rx.Of(theme.Default()), Group{Content: func(rx.Observable[theme.Theme]) rx.Observable[layout.Widget] {
+		return rx.Recv(<-contents)
+	}})
+	// open subscribes the layer as a window's Render does. frame gives the
+	// group a content of row dp, draws the layer's value twice and returns
+	// each height that the window's layout asked for.
+	open := func() (frame func(row unit.Dp) []unit.Dp, stop func()) {
+		content := make(chan layout.Widget, 1)
+		contents <- content
+		var asks []unit.Dp
+		widgets := make(chan layout.Widget, 4)
+		sub := s.layer(sizeFunc(func(width, height unit.Dp) {
+			if width != Width {
+				t.Errorf("the layout asked for a width of %v dp, want %v", width, Width)
+			}
+			asks = append(asks, height)
+		}), s.windowTheme()).Subscribe(rx.GoroutineContext(), func(w layout.Widget, _ error, done bool) {
+			if !done {
+				widgets <- w
+			}
+		})
+		frame = func(row unit.Dp) []unit.Dp {
+			t.Helper()
+			content <- rowOf(row)
+			select {
+			case w := <-widgets:
+				for range 2 {
+					w(layout.Context{
+						Ops:         new(op.Ops),
+						Metric:      unit.Metric{PxPerDp: 1, PxPerSp: 1},
+						Constraints: layout.Exact(image.Pt(Width, 100)),
+					})
+				}
+			case <-time.After(5 * time.Second):
+				t.Fatal("the layer gave no value for a new content")
+			}
+			return asks
 		}
+		return frame, sub.Unsubscribe
 	}
-	frame(40)
-	want := int32(2*tokens.Spacing.S5 + 2*tokens.Spacing.S4 + 40)
-	if got := s.opening(); got != want {
-		t.Fatalf("after a group of 40 dp the next window opens at %d dp, want %d", got, want)
+	want := unit.Dp(2*tokens.Spacing.S5 + 2*tokens.Spacing.S4 + 40)
+
+	frame, closeFirst := open()
+	if got := frame(40); !slices.Equal(got, []unit.Dp{want}) {
+		t.Fatalf("a group of 40 dp asked for %v, want [%v]", got, want)
 	}
-	frame(100)
-	if got := s.opening(); got != want+60 {
-		t.Fatalf("after the group grows by 60 dp the next window opens at %d dp, want %d", got, want+60)
+	if got := frame(100); !slices.Equal(got, []unit.Dp{want, want + 60}) {
+		t.Fatalf("after the group grew by 60 dp the window asked for %v, want [%v %v]", got, want, want+60)
+	}
+	closeFirst()
+
+	frame, closeSecond := open()
+	defer closeSecond()
+	if got := frame(100); !slices.Equal(got, []unit.Dp{want + 60}) {
+		t.Fatalf("a second window with a group of 100 dp asked for %v, want [%v]", got, want+60)
 	}
 }
 

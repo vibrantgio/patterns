@@ -37,7 +37,6 @@ import (
 	"image"
 	"math"
 	"slices"
-	"sync/atomic"
 
 	"gioui.org/app"
 	"gioui.org/layout"
@@ -105,11 +104,6 @@ type Settings struct {
 	// a MessageOp, because rx.Recv ends its stream at a value that is an
 	// error, and a message can be one.
 	in, out chan mvu.MessageOp
-
-	// height is the content height, in dp, that the last window's layout
-	// asked for. The next window opens at it, so it opens at its size. A
-	// window's goroutine writes it and the next window's run reads it.
-	height atomic.Int32
 
 	// render draws the window w from layer until the user closes it. A test
 	// replaces it.
@@ -186,7 +180,7 @@ func relay(in <-chan mvu.MessageOp, out chan<- mvu.MessageOp) {
 
 // run draws the window w until the user closes it.
 func (s *Settings) run(w *mvu.Window) error {
-	h := unit.Dp(s.opening())
+	h := unit.Dp(opening())
 	w.Option(app.Size(Width, h), app.MinSize(Width, h), app.MaxSize(Width, h))
 	// The window's frame loop waits when its one-message channel is full,
 	// so the forward reads the channel always. The window closes the
@@ -203,14 +197,11 @@ func (s *Settings) run(w *mvu.Window) error {
 	return err
 }
 
-// opening is the content height, in dp, that a new window opens at: the
-// height that the last window asked for. Before the first window measures
-// its groups, it is the height of the default spacing's margins, because
-// no theme value is at hand before the window's layer subscribes.
-func (s *Settings) opening() int32 {
-	if h := s.height.Load(); h > 0 {
-		return h
-	}
+// opening is the content height, in dp, that each window opens at. The
+// window has no theme value and no group content before its layer
+// subscribes, so it opens at the default spacing's margins and takes the
+// height of its groups after its first frame.
+func opening() int32 {
 	return int32(2 * tokens.Spacing.S5)
 }
 
@@ -225,6 +216,12 @@ func (s *Settings) windowTheme() rx.Observable[theme.Theme] {
 	})
 }
 
+// sizer is the window that the layer asks for its size. A test records
+// the requests in place of an mvu window.
+type sizer interface {
+	FixSize(width, height unit.Dp)
+}
+
 // look is the theme's latest values that the window draws in.
 type look struct {
 	colors  tokens.PlatformColors
@@ -235,8 +232,11 @@ type look struct {
 }
 
 // layer is the window's one layer: its groups' latest contents in the
-// latest values of the window's theme th.
-func (s *Settings) layer(w *mvu.Window, th rx.Observable[theme.Theme]) rx.Observable[layout.Widget] {
+// latest values of the window's theme th. Its layout asks w for the
+// window's size, on the window's goroutine, when the groups need a new
+// height. Each subscription starts from the opening height, so no height
+// goes from one window to the next.
+func (s *Settings) layer(w sizer, th rx.Observable[theme.Theme]) rx.Observable[layout.Widget] {
 	looks := rx.SwitchMap(th, func(t theme.Theme) rx.Observable[look] {
 		return rx.Map(rx.CombineLatest4(t.Platform, t.Spacing, t.Radius, t.Typography),
 			func(n rx.Tuple4[tokens.PlatformColors, tokens.SpacingScale, tokens.RadiusScale, tokens.Typography]) look {
@@ -252,11 +252,12 @@ func (s *Settings) layer(w *mvu.Window, th rx.Observable[theme.Theme]) rx.Observ
 		contents = rx.CombineLatest(streams...)
 	}
 	return rx.Defer(func() rx.Observable[layout.Widget] {
-		asked := s.opening()
-		fix := func(height int32) {
+		asked := opening()
+		// Each request makes the runtime apply an option, and an option
+		// makes Gio draw a frame: a request at each frame never ends.
+		ask := func(height int32) {
 			if height != asked {
 				asked = height
-				s.height.Store(height)
 				w.FixSize(Width, unit.Dp(height))
 			}
 		}
@@ -266,16 +267,16 @@ func (s *Settings) layer(w *mvu.Window, th rx.Observable[theme.Theme]) rx.Observ
 			// reads the slice that this layout.Widget holds.
 			contents := slices.Clone(c.Second)
 			return func(gtx layout.Context) layout.Dimensions {
-				return s.draw(gtx, c.First, contents, fix)
+				return s.draw(gtx, c.First, contents, ask)
 			}
 		})
 	})
 }
 
 // draw lays out the window's content: the window's fill and the groups
-// with contents in a column. It gives fix the content height in dp that
+// with contents in a column. It gives ask the content height in dp that
 // the groups need.
-func (s *Settings) draw(gtx layout.Context, lk look, contents []layout.Widget, fix func(height int32)) layout.Dimensions {
+func (s *Settings) draw(gtx layout.Context, lk look, contents []layout.Widget, ask func(height int32)) layout.Dimensions {
 	size := gtx.Constraints.Max
 	paint.FillShape(gtx.Ops, lk.colors.WindowBackground, clip.Rect{Max: size}.Op())
 
@@ -306,6 +307,6 @@ func (s *Settings) draw(gtx layout.Context, lk look, contents []layout.Widget, f
 		y += dims.Size.Y
 	}
 	y = min(y, limit) + margin
-	fix(int32(math.Ceil(float64(y) / float64(gtx.Metric.PxPerDp))))
+	ask(int32(math.Ceil(float64(y) / float64(gtx.Metric.PxPerDp))))
 	return layout.Dimensions{Size: size}
 }

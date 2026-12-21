@@ -115,7 +115,7 @@ func TestTwoWindowsLayOutTextAtOneTime(t *testing.T) {
 	th := rx.Of(theme.Default())
 	s := New(th, Group{Title: "General", Content: textContent})
 	main := first(t, textContent(th))
-	window := first(t, s.layer(mvu.NewWindow(), s.windowTheme()))
+	window := first(t, s.layer(sizeFunc(func(unit.Dp, unit.Dp) {}), s.windowTheme()))
 
 	frames := func(draw layout.Widget) {
 		for range 200 {
