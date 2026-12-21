@@ -67,10 +67,6 @@ func (p Props) fill(c tokens.PlatformColors) color.NRGBA {
 	return p.Fill(c)
 }
 
-// The strip height is exactly Density.ControlHeight: a density-fixed value
-// keeps the layout deterministic across goldens regardless of title content.
-// Tab cells tile the strip edge to edge, so each cell's pointer area is the
-// cell bounds: anything added to one would be taken off the tab beside it.
 const underlineDp = 2
 
 type resolvedTokens struct {
@@ -212,6 +208,8 @@ func drawTabs(
 	paint.FillShape(gtx.Ops, fill, clip.Rect{Max: size}.Op())
 	gtx = typeset.WithFill(gtx, fill)
 
+	// The strip height is exactly Density.ControlHeight: a density-fixed value
+	// keeps the layout deterministic across goldens regardless of title content.
 	stripH := gtx.Dp(unit.Dp(d.ControlHeight))
 	if stripH > size.Y {
 		stripH = size.Y
@@ -341,6 +339,9 @@ func tabCell(
 			semantic.LabelOp(title).Add(gtx.Ops)
 			semantic.EnabledOp(true).Add(gtx.Ops)
 			dims := inner(gtx)
+			// Tab cells tile the strip edge to edge, so each cell's pointer
+			// area is the cell bounds: anything added to one would be taken
+			// off the tab beside it.
 			pointershape.OverSize(gtx.Ops, dims.Size, pointer.CursorPointer)
 			return dims
 		})

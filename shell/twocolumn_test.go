@@ -28,18 +28,17 @@ import (
 	"github.com/vibrantgio/theme/tokens"
 )
 
-// twoColSize is the window every arrangement test here measures: wide
-// enough for a pane, a document and an inspector beside each other.
+// The window is wide enough for a pane, a document and an inspector beside
+// each other.
 var twoColSize = image.Pt(800, 400)
 
-// fillNothing is a slot that takes everything it is given and paints
-// nothing, so a measurement is of the arrangement and not of a payload.
+// The slot paints nothing, so a measurement is of the arrangement and not of a
+// payload.
 func fillNothing(gtx layout.Context) layout.Dimensions {
 	return layout.Dimensions{Size: gtx.Constraints.Max}
 }
 
-// measureCtx is a context that lays nothing out: it measures an
-// arrangement at one window size with one device pixel per dp.
+// The context lays nothing out and has one device pixel per dp.
 func measureCtx(size image.Point) layout.Context {
 	return layout.Context{
 		Metric:      unit.Metric{PxPerDp: 1, PxPerSp: 1},
@@ -48,10 +47,6 @@ func measureCtx(size image.Point) layout.Context {
 	}
 }
 
-// TestTwoColumnPaneAndColumns reads the arrangement's own geometry: the
-// pane one margin inside the window's leading, top and bottom edges, the
-// content column flush against its trailing side, and the document row
-// running between the toolbar and the footer and no further.
 func TestTwoColumnPaneAndColumns(t *testing.T) {
 	gtx := measureCtx(twoColSize)
 	f := shell.TwoColumn{
@@ -89,8 +84,6 @@ func TestTwoColumnPaneAndColumns(t *testing.T) {
 	}
 }
 
-// TestTwoColumnPaneAwayReflows reads the hidden contract: the pane takes no
-// width at all and the content column reflows from the window's own edge.
 func TestTwoColumnPaneAwayReflows(t *testing.T) {
 	gtx := measureCtx(twoColSize)
 	f := shell.TwoColumn{PaneWidth: 240, PaneHidden: true, Main: fillNothing}
@@ -104,9 +97,6 @@ func TestTwoColumnPaneAwayReflows(t *testing.T) {
 	}
 }
 
-// TestTwoColumnEmptyInspectorTakesNoWidth reads the slot's contract: an
-// inspector nothing fills takes no width, and the gap before it goes with
-// it.
 func TestTwoColumnEmptyInspectorTakesNoWidth(t *testing.T) {
 	gtx := measureCtx(twoColSize)
 	base := shell.TwoColumn{PaneWidth: 240, Main: fillNothing, InspectorWidth: 320, InspectorGap: 6}
@@ -132,18 +122,13 @@ func TestTwoColumnEmptyInspectorTakesNoWidth(t *testing.T) {
 	}
 }
 
-// TestToolbarLeadPassesWithoutAStep reads the corrected leading rule: the
-// larger of the toolbar's own gutter and the inset past the window's
-// control buttons, both as columns of the WINDOW. Read as a flag at either
-// end the leading edge would step at the instant the pane reaches zero;
-// read this way the two rests give the same answer.
 func TestToolbarLeadPassesWithoutAStep(t *testing.T) {
 	gtx := measureCtx(twoColSize)
 	const gutter, buttonsEnd, fallback = 24, 80, 12
 	past := buttonsEnd + int(pane.ButtonGapDp)
 
-	// Pane standing: the content column starts past the buttons, so the
-	// buttons claim nothing of the toolbar and the gutter is the whole of
+	// With the pane standing, the content column starts past the buttons, so
+	// the buttons claim nothing of the toolbar and the gutter is the whole of
 	// the lead.
 	buttons, run := shell.ToolbarLead(gtx, 248, gutter, buttonsEnd, fallback)
 	if buttons != 0 {
@@ -153,8 +138,8 @@ func TestToolbarLeadPassesWithoutAStep(t *testing.T) {
 		t.Errorf("the toolbar leads from %d px with the pane standing, want its own gutter %d", run, gutter)
 	}
 
-	// Pane away: the toolbar starts at the window's leading edge, so the
-	// buttons' run stands inside it and the lead is the larger of the two.
+	// With the pane away, the toolbar starts at the window's leading edge, so
+	// the buttons' run stands inside it and the lead is the larger of the two.
 	buttons, run = shell.ToolbarLead(gtx, 0, gutter, buttonsEnd, fallback)
 	if buttons != past {
 		t.Errorf("the buttons claim %d px with the pane away, want their run and the air after it, %d", buttons, past)
@@ -163,9 +148,6 @@ func TestToolbarLeadPassesWithoutAStep(t *testing.T) {
 		t.Errorf("the toolbar's content starts at %d px, want the larger of the gutter %d and the buttons' inset %d", buttons+run, gutter, past)
 	}
 
-	// Mid-travel: every column between the two rests answers the larger of
-	// the two and never less than the gutter, so the leading edge moves
-	// monotonically and never steps.
 	prev := -1
 	for x := 0; x <= 248; x++ {
 		b, g := shell.ToolbarLead(gtx, x, gutter, buttonsEnd, fallback)
@@ -188,15 +170,13 @@ func TestToolbarLeadPassesWithoutAStep(t *testing.T) {
 	}
 }
 
-// markFill is the fill the toolbar probes paint, one per group, so a row of
-// the rendered window reads back as runs.
+// One fill per group, so a row of the rendered window reads back as runs.
 var (
 	leadFill  = color.NRGBA{R: 0xff, A: 0xff}
 	titleFill = color.NRGBA{B: 0xff, A: 0xff}
 	trailFill = color.NRGBA{G: 0x99, A: 0xff}
 )
 
-// probe paints a solid box of w by h in fill and reports it.
 func probe(fill color.NRGBA, w, h int) layout.Widget {
 	return func(gtx layout.Context) layout.Dimensions {
 		paint.FillShape(gtx.Ops, fill, clip.Rect(image.Rect(0, 0, w, h)).Op())
@@ -204,7 +184,6 @@ func probe(fill color.NRGBA, w, h int) layout.Widget {
 	}
 }
 
-// runsOf reads the row y of img back as the runs of fill it carries.
 func runsOf(img *image.RGBA, y int, fill color.NRGBA) [][2]int {
 	var runs [][2]int
 	start := -1
@@ -225,11 +204,6 @@ func runsOf(img *image.RGBA, y int, fill color.NRGBA) [][2]int {
 	return runs
 }
 
-// TestToolbarMetricsArePlatformReadings reads the four measurements off a
-// rendered toolbar: the leading gutter the window states, the measured gap
-// between two merely adjacent controls, the measured gap between the last
-// of them and a bare title, and the trailing gutter the last control keeps
-// from the window's own edge.
 func TestToolbarMetricsArePlatformReadings(t *testing.T) {
 	const box = 20
 	size := image.Pt(500, 120)
@@ -269,9 +243,6 @@ func TestToolbarMetricsArePlatformReadings(t *testing.T) {
 		t.Errorf("the bare title stands %d from the control before it, want the measured TitleGap %d", got, want)
 	}
 
-	// The toolbar centres what it holds: its depth IS the strip the window
-	// buttons stand on, and the platform puts them on its middle, so a
-	// control centred here stands on their line without being told to.
 	if top, bot := columnRun(img, lead[0][0]+1, trailFill, leadFill); top >= 0 {
 		if want := (int(shell.ToolbarDepth) - (bot - top)) / 2; top != want {
 			t.Errorf("a control stands from row %d, want it centred in the toolbar at row %d", top, want)
@@ -292,7 +263,6 @@ func TestToolbarMetricsArePlatformReadings(t *testing.T) {
 	}
 }
 
-// columnRun reads the rows of column x that carry fill.
 func columnRun(img *image.RGBA, x int, _ color.NRGBA, fill color.NRGBA) (top, bottom int) {
 	top, bottom = -1, -1
 	for y := img.Bounds().Min.Y; y < img.Bounds().Max.Y; y++ {
@@ -307,9 +277,6 @@ func columnRun(img *image.RGBA, x int, _ color.NRGBA, fill color.NRGBA) (top, bo
 	return top, bottom
 }
 
-// TestToolbarPairStandsCloser reads the second measurement: two controls
-// that belong together stand at the PairGap, which is closer than two
-// merely adjacent.
 func TestToolbarPairStandsCloser(t *testing.T) {
 	const box = 20
 	size := image.Pt(400, 120)
@@ -338,11 +305,6 @@ func TestToolbarPairStandsCloser(t *testing.T) {
 	}
 }
 
-// TestToggleSidebarIsOneGestureSource presses the button in both of its
-// places through one clickable: bare at the pane's trailing corner while
-// the pane stands, bordered at the toolbar's leading end once it is away.
-// Only one of the two is ever on screen, so a second source would be a
-// second source for one affordance.
 func TestToggleSidebarIsOneGestureSource(t *testing.T) {
 	size := image.Pt(400, 200)
 	presses, hidden := 0, false
@@ -374,8 +336,6 @@ func TestToggleSidebarIsOneGestureSource(t *testing.T) {
 	driveFrame(w, ops, r, size)
 	driveFrame(w, ops, r, size)
 
-	// The pane's own corner: one margin in from its trailing edge, centred
-	// on the strip the window buttons stand in.
 	g := frame().Measure(measureCtx(size), size)
 	corner := f32.Pt(float32(g.Pane.Max.X-pane.MarginDp-shell.MarkDp/2),
 		float32(g.Pane.Min.Y+int(pane.StripDp)/2))
@@ -387,8 +347,6 @@ func TestToggleSidebarIsOneGestureSource(t *testing.T) {
 		t.Fatal("the pane did not go away under its own button")
 	}
 
-	// The same clickable now stands bordered at the toolbar's leading end,
-	// and the press reaches it there.
 	driveFrame(w, ops, r, size)
 	clickAt(r, w, ops, size, f32.Pt(24+shell.MarkDp/2, float32(int(shell.ToolbarDepth)/2)))
 	if presses != 2 {
@@ -399,8 +357,6 @@ func TestToggleSidebarIsOneGestureSource(t *testing.T) {
 	}
 }
 
-// clickAt queues one press and release at p and drives the frame that
-// answers them.
 func clickAt(r *gioinput.Router, w layout.Widget, ops *op.Ops, size image.Point, p f32.Point) {
 	r.Queue(
 		pointer.Event{Kind: pointer.Press, Position: p, Source: pointer.Touch},
@@ -409,10 +365,8 @@ func clickAt(r *gioinput.Router, w layout.Widget, ops *op.Ops, size image.Point,
 	driveFrame(w, ops, r, size)
 }
 
-// TestPaneResizeReportsTheWidthItWasDraggedTo drags the pane's trailing
-// boundary and reads the width back: the boundary carries the pane's
-// trailing edge and the report takes the margin back off, so what is kept
-// is the pane's own width.
+// The boundary carries the pane's trailing edge and the report takes the
+// margin back off, so what is kept is the pane's own width.
 func TestPaneResizeReportsTheWidthItWasDraggedTo(t *testing.T) {
 	const start = 240
 	size := image.Pt(800, 400)
@@ -452,11 +406,8 @@ func TestPaneResizeReportsTheWidthItWasDraggedTo(t *testing.T) {
 	}
 }
 
-// TestArrangementMemoryKeepsWidthsAndTheShownState reads the memory the
-// shell keeps for a window: the defaults where nothing was kept, the
-// clamp on a file a text editor could have written, one write per burst,
-// and the shown state kept at all — a reader who sends the pane away and
-// finds it back on the next launch is reading a defect.
+// The shown state is kept: a reader who sends the pane away and finds it back
+// on the next launch is reading a defect.
 func TestArrangementMemoryKeepsWidthsAndTheShownState(t *testing.T) {
 	def := shell.Arrangement{PaneWidth: 240, InspectorWidth: 320, PaneShown: true}
 	limits := shell.Limits{Pane: shell.Clamp{Min: 160, Max: 480}, Inspector: shell.Clamp{Min: 160, Max: 640}}
@@ -491,9 +442,6 @@ func TestArrangementMemoryKeepsWidthsAndTheShownState(t *testing.T) {
 	}
 }
 
-// TestTwoColumnGolden records the arrangement in both appearances: the pane
-// with its column, the toolbar over the content, the inspector behind its
-// seam and the footer under the column.
 func TestTwoColumnGolden(t *testing.T) {
 	for _, tc := range []struct {
 		name   string
@@ -537,9 +485,6 @@ func TestTwoColumnGolden(t *testing.T) {
 	}
 }
 
-// TestPaneWindowKeepsTheCallersOptions reads the window treatment: the
-// full-size-content options first and the caller's own after them, so a
-// window states its title and size and nothing about the treatment.
 func TestPaneWindowKeepsTheCallersOptions(t *testing.T) {
 	mine := []app.Option{app.Title("Vault"), app.Size(1100, 800)}
 	opts := shell.PaneWindow(mine...)
@@ -551,9 +496,6 @@ func TestPaneWindowKeepsTheCallersOptions(t *testing.T) {
 	}
 }
 
-// TestChromeTopClearsTheDeeperStrip reads what an overlay must clear: the
-// strip the screen lays out itself, and the native strip where that is
-// deeper — either would put a toast on top of a live control.
 func TestChromeTopClearsTheDeeperStrip(t *testing.T) {
 	// Off a window the platform reports no strip of its own, so the
 	// screen's own depth is the whole answer and a screen laying out under

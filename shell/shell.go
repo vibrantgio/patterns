@@ -1,20 +1,3 @@
-// [TwoColumn] is the application shell the platform's own sidebar windows
-// stand in, and the one a window with a pane composes itself from: the pane
-// down the leading edge with its own column and its bare marks, the content
-// column beside it carrying one [Toolbar] across its top, an optional
-// inspector down the trailing edge, a footer under each column, a splitter
-// on each boundary, and the one [ToggleSidebar] button that stands bare on
-// the pane while it is there and bordered in the toolbar once it is away.
-// It reports a [PaneLayout] — the arrangement in window coordinates — and
-// sends a changed arrangement to the application's update, where an
-// [ArrangementMemory] keeps the widths and the shown state.
-//
-// [ThreeColumn] is the arrangement beside it, for a window whose document is
-// chosen from a list: the same pane, then a list column of absolute width on
-// a splitter of its own with its rows and its footer, then the content
-// column absorbing the rest, with one toolbar across the two of them and one
-// share per column. It reports a [ThreeColumnLayout] and sends its two
-// widths in the same way.
 package shell
 
 import (

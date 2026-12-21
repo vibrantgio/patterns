@@ -15,16 +15,9 @@ import (
 	"github.com/vibrantgio/theme/tokens"
 )
 
-// capsuleDp is the width of a toolbar control titled with one symbol.
 // MEASURED at 1x: mail-window.png's compose control spans x 404-441.
 const capsuleDp = 38
 
-// TestToolbarLaysEachControlOutOnceAtItsOwnWidth lays a control titled with
-// a symbol and a control titled with text into a toolbar's leading group.
-// The titled control is a push button, which fills the maximum it is given.
-// Each control is laid out once in the frame: the symbol control at the
-// capsule's width, the titled one at its text's width and an inset each
-// side. The trailing group keeps its place at the trailing gutter.
 func TestToolbarLaysEachControlOutOnceAtItsOwnWidth(t *testing.T) {
 	const box, lead, title = 20, 24, "Share"
 	size := image.Pt(600, 120)

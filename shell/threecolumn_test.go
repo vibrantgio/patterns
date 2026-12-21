@@ -23,16 +23,10 @@ import (
 	"github.com/vibrantgio/theme/typeset"
 )
 
-// threeColSize is the window every three-column test here measures: wide
-// enough for a pane, a list column at Mail's measured width and a content
-// column over its floor beside them.
+// The window is wide enough for a pane, a list column at Mail's measured width
+// and a content column over its floor beside them.
 var threeColSize = image.Pt(1200, 500)
 
-// TestThreeColumnColumnsAndSeam reads the arrangement's own geometry: the
-// pane one margin inside the window's leading, top and bottom edges, the
-// list column flush against its trailing side at the width it was given,
-// one seam's width between the list and the content, and the content
-// column absorbing everything after it.
 func TestThreeColumnColumnsAndSeam(t *testing.T) {
 	gtx := measureCtx(threeColSize)
 	f := shell.ThreeColumn{
@@ -62,13 +56,10 @@ func TestThreeColumnColumnsAndSeam(t *testing.T) {
 	if got, want := g.RowTop, int(shell.ToolbarDepth); got != want {
 		t.Errorf("both columns start at y=%d, want the platform's toolbar depth %d", got, want)
 	}
-	// The list column runs to the window's foot: the content column's
-	// status bar is that column's and stops at the seam.
 	if got, want := g.List.Max.Y, threeColSize.Y; got != want {
 		t.Errorf("the list column ends at y=%d, want the window's own foot %d", got, want)
 	}
 
-	// One toolbar, two shares, parted where the columns are.
 	if got, want := g.ListToolbar, image.Rect(g.ListX, 0, g.List.Max.X, int(shell.ToolbarDepth)); got != want {
 		t.Errorf("the toolbar's share over the list lays out at %v, want the list column's own span %v", got, want)
 	}
@@ -83,9 +74,6 @@ func TestThreeColumnColumnsAndSeam(t *testing.T) {
 	}
 }
 
-// TestThreeColumnToolbarTextStandsOnTheColumnFill holds what each toolbar
-// share tells the text laid out in it: the fill of the column under that
-// share, so a title in the toolbar draws at that fill's stem weight.
 func TestThreeColumnToolbarTextStandsOnTheColumnFill(t *testing.T) {
 	c := tokens.PlatformDark
 	var overList, overContent color.NRGBA
@@ -119,12 +107,6 @@ func TestThreeColumnToolbarTextStandsOnTheColumnFill(t *testing.T) {
 	}
 }
 
-// TestThreeColumnListWidthIsAbsolute reads the measured contract: the list
-// column keeps its width across a window resize and the content column
-// absorbs the change, and the list gives way only where the window has no
-// room left for the content column's own floor. Mail holds its list at 447
-// from a window 1400 wide to one 1800 wide and squeezes it at 1000 to
-// leave the content its 360.
 func TestThreeColumnListWidthIsAbsolute(t *testing.T) {
 	f := shell.ThreeColumn{
 		PaneWidth:    240,
@@ -145,10 +127,6 @@ func TestThreeColumnListWidthIsAbsolute(t *testing.T) {
 		t.Errorf("the content column grew by %d over %d of window, want every pixel of it", got, want)
 	}
 
-	// Squeezed: the window is too narrow for the pane, the list and the
-	// content's floor together, so the list gives way and the content
-	// keeps its floor. Mail's own reading — the list down to 307 at a
-	// window 1000 wide, the content still 360.
 	tight := image.Pt(900, 500)
 	g3 := f.Measure(measureCtx(tight), tight)
 	if got, want := g3.Main.Dx(), 360; got != want {
@@ -158,17 +136,13 @@ func TestThreeColumnListWidthIsAbsolute(t *testing.T) {
 		t.Errorf("the list column kept %d in a window with no room for it, want it squeezed under its own %d", g3.List.Dx(), 320)
 	}
 
-	// And it hands the width back as soon as the window has room again,
-	// because what is kept is the width and not what the squeeze left.
+	// The list width comes back, because what is kept is the width and not
+	// what the squeeze left.
 	if got := f.Measure(measureCtx(wide), wide).List.Dx(); got != 320 {
 		t.Errorf("the list column measures %d once the window is wide again, want the %d it kept", got, 320)
 	}
 }
 
-// TestThreeColumnListStopsAtItsMinimum reads the other end of the
-// measurement: a window too narrow even for the content's floor squeezes
-// the list no further than its own minimum, which is where Mail stops and
-// starts taking the room out of the pane instead.
 func TestThreeColumnListStopsAtItsMinimum(t *testing.T) {
 	f := shell.ThreeColumn{
 		PaneWidth: 240,
@@ -182,9 +156,8 @@ func TestThreeColumnListStopsAtItsMinimum(t *testing.T) {
 	}
 }
 
-// TestPlatformListIsTheMailReading pins the three measurements to the
-// capture they were read off, so a change to one is a change a reader has
-// to argue with the picture about.
+// A change to one of the three measurements is a change a reader has to argue
+// with the capture about.
 func TestPlatformListIsTheMailReading(t *testing.T) {
 	want := shell.ListMetrics{Width: 447, Min: 200, ContentFloor: 360}
 	if shell.PlatformList != want {
@@ -196,9 +169,6 @@ func TestPlatformListIsTheMailReading(t *testing.T) {
 	}
 }
 
-// TestThreeColumnPaneAwayReflows reads the hidden contract: the pane takes
-// no width at all and the list column reflows from the window's own
-// leading edge.
 func TestThreeColumnPaneAwayReflows(t *testing.T) {
 	gtx := measureCtx(threeColSize)
 	f := shell.ThreeColumn{PaneWidth: 240, PaneHidden: true, ListWidth: 320,
@@ -212,10 +182,6 @@ func TestThreeColumnPaneAwayReflows(t *testing.T) {
 	}
 }
 
-// TestListColumnSlots reads the column's two slots: the rows starting at
-// the column's own top, since the column has no header row for them to
-// start under, and a footer that takes no height at all when nothing
-// fills it.
 func TestListColumnSlots(t *testing.T) {
 	gtx := measureCtx(threeColSize)
 	f := shell.ThreeColumn{
@@ -237,9 +203,8 @@ func TestListColumnSlots(t *testing.T) {
 	}
 }
 
-// TestListResizeReportsTheWidthItWasDraggedTo drags the list column's
-// trailing boundary and reads the width back: the boundary IS the seam's
-// leading edge, so what is reported is the column's own width.
+// The boundary is the seam's leading edge, so what is reported is the column's
+// own width.
 func TestListResizeReportsTheWidthItWasDraggedTo(t *testing.T) {
 	const start = 320
 	size := image.Pt(1200, 500)
@@ -281,11 +246,8 @@ func TestListResizeReportsTheWidthItWasDraggedTo(t *testing.T) {
 	}
 }
 
-// TestListSeamRunsTheWindowsFullHeight reads the seam off a rendered
-// window: MEASURED off Mail at x=779 the seam carries the platform's
-// measured seam colour at every row from the window's top edge to its
-// foot, the toolbar included, and the toolbar's two shares are what it
-// parts up there.
+// MEASURED off Mail at x=779: the stored reference, "What Mail's window
+// measures".
 func TestListSeamRunsTheWindowsFullHeight(t *testing.T) {
 	size := image.Pt(900, 400)
 	c := tokens.PlatformLight
@@ -313,8 +275,6 @@ func TestListSeamRunsTheWindowsFullHeight(t *testing.T) {
 			t.Errorf("the seam at row %d reads %v, want the platform's measured seam %v — it runs the window's whole height", y, got, seam)
 		}
 	}
-	// And it is one pixel: the columns on either side of it are the
-	// columns' own fill.
 	for _, at := range []int{x - 1, x + 1} {
 		got := img.RGBAAt(at, size.Y/2)
 		if got.R != c.TextBackground.R || got.G != c.TextBackground.G || got.B != c.TextBackground.B {
@@ -323,10 +283,6 @@ func TestListSeamRunsTheWindowsFullHeight(t *testing.T) {
 	}
 }
 
-// TestArrangementKeepsTheListWidth reads what the memory keeps for a
-// three-column window: the list's width beside the pane's, clamped on read
-// the way every other kept width is, and written as a key only by a window
-// that has a list at all.
 func TestArrangementKeepsTheListWidth(t *testing.T) {
 	def := shell.Arrangement{PaneWidth: 240, ListWidth: 447, PaneShown: true}
 	limits := shell.Limits{
@@ -355,7 +311,6 @@ func TestArrangementKeepsTheListWidth(t *testing.T) {
 	}
 }
 
-// containsKey reports whether the written arrangement carries a key.
 func containsKey(s, key string) bool {
 	q := `"` + key + `"`
 	for i := 0; i+len(q) <= len(s); i++ {
@@ -366,11 +321,6 @@ func containsKey(s, key string) bool {
 	return false
 }
 
-// TestThreeColumnGolden records the arrangement in both appearances: the
-// pane with its column, the toolbar's two shares over the list and the
-// content, the seam the window's full height, and the list column's own
-// three slots — a header, the rows and a footer — beside the content
-// column's own footer.
 func TestThreeColumnGolden(t *testing.T) {
 	for _, tc := range []struct {
 		name   string
@@ -421,8 +371,6 @@ func TestThreeColumnGolden(t *testing.T) {
 	}
 }
 
-// keepThree lays out each arrangement in one three-column window that runs
-// in an mvu loop, then closes the window.
 func keepThree(t *testing.T, m *shell.ArrangementMemory, as ...shell.Arrangement) {
 	t.Helper()
 	r := newLoopRig(t, m)
