@@ -31,18 +31,13 @@ const (
 
 var frameSize = image.Pt(frameW, frameH)
 
-// defaultShaper returns the shaper every golden here draws with: the default
-// typography's faces pinned, system fonts off, so the stored images are the
-// same on every machine. A golden test pins its faces with
-// DeterministicShaper; application code takes the fallback Shaper.
+// The default typography's faces are pinned and system fonts are off, so the
+// stored images are the same on every machine.
 func defaultShaper(t *testing.T) *text.Shaper {
 	t.Helper()
 	return tokens.DefaultTypography.DeterministicShaper()
 }
 
-// bodyRect returns a layout.Widget that fills its constraints with a
-// fixed colour. Distinct per-section colours give each open body a
-// visibly different fill in goldens regardless of theme.
 func bodyRect(c color.NRGBA) layout.Widget {
 	return func(gtx layout.Context) layout.Dimensions {
 		paint.FillShape(gtx.Ops, c, clip.Rect{Max: gtx.Constraints.Max}.Op())
@@ -57,19 +52,13 @@ func scene(w layout.Widget, bg color.NRGBA) layout.Widget {
 	}
 }
 
-// sectionTitles names the three sections in document order, so the goldens
-// show three distinct headers rather than three copies. Latin text in Roboto
-// rasterises identically on every machine under DeterministicShaper; titles
-// are ASCII only so no symbol reaches a stored image.
-//
-// The header is a fixed 48 dp tall (headerHDp) whatever the title, so the
-// geometry every interaction test here computes from that number is unchanged
-// by filling them in.
+// Titles are ASCII only so no symbol reaches a stored image. The header is a
+// fixed 48 dp tall (headerHDp) whatever the title, so the geometry every
+// interaction test here computes from that number holds for any title.
 var sectionTitles = []string{"Overview", "Tokens", "Density"}
 
-// threeSections returns a deterministic three-section fixture. The
-// per-section body colours are unrelated to the theme so the same fixture is
-// reused for the light and dark goldens; the titles carry the typography.
+// The body colours are unrelated to the theme so the same fixture is reused
+// for the light and dark goldens.
 func threeSections() []accordion.Section {
 	return []accordion.Section{
 		{Title: sectionTitles[0], Body: bodyRect(color.NRGBA{R: 0xff, G: 0x40, B: 0x40, A: 0xff})},
@@ -78,7 +67,6 @@ func threeSections() []accordion.Section {
 	}
 }
 
-// TestAccordionGolden records or diffs the three Measurable goldens.
 func TestAccordionGolden(t *testing.T) {
 	shaper := defaultShaper(t)
 	lightBG := color.NRGBA{R: 240, G: 240, B: 240, A: 255}
@@ -92,8 +80,7 @@ func TestAccordionGolden(t *testing.T) {
 	}{
 		{"light-three-sections-first-open", map[int]bool{0: true}, tokens.PlatformLight, lightBG},
 		{"dark-three-sections-all-closed", map[int]bool{}, tokens.PlatformDark, darkBG},
-		// SingleOpen is a behavioural property exercised by the
-		// interaction test; the visual golden simply pins the
+		// The interaction test exercises SingleOpen; this golden pins only the
 		// "one section open in the middle" appearance the mode produces.
 		{"light-single-open-mode", map[int]bool{1: true}, tokens.PlatformLight, lightBG},
 	}
@@ -106,24 +93,17 @@ func TestAccordionGolden(t *testing.T) {
 	}
 }
 
-// TestAccordionChevronRotatesBetweenStates guards the visual contract
-// that the chevron differs between open and closed states. A
-// closed-vs-open render of the same section must produce a non-zero
-// pixel diff in the header strip.
 func TestAccordionChevronRotatesBetweenStates(t *testing.T) {
 	shaper := defaultShaper(t)
 	bg := color.NRGBA{R: 128, G: 128, B: 128, A: 255}
 
 	render := func(open map[int]bool) *image.RGBA {
-		// Use a Body of identical Surface colour so any pixel diff
-		// between open and closed renders must originate in the
-		// chevron, not in the body area.
-		// The title is identical in both renders, so it cannot contribute
-		// to the diff either; only the chevron can.
+		// A Body of the accordion's own fill and a title identical in both renders
+		// leave the chevron as the only source of a pixel diff.
 		sections := []accordion.Section{{Title: sectionTitles[0], Body: bodyRect(tokens.PlatformLight.ControlBackground)}}
 		props := accordion.Props{Sections: sections, Shaper: shaper}
-		// Crop to the header strip so the body area never participates
-		// in the diff regardless of how the renderer pads.
+		// The crop to the header strip keeps the body area out of the diff, however
+		// the renderer pads.
 		w := accordion.Render(shaper, props, open, tokens.PlatformLight, tokens.Spacing, tokens.DefaultTypography.SystemFont)
 		return golden.Capture(t, image.Pt(48, 48), scene(w, bg))
 	}
@@ -134,8 +114,6 @@ func TestAccordionChevronRotatesBetweenStates(t *testing.T) {
 		t.Errorf("open and closed headers render identically; expected chevron pixels to rotate")
 	}
 }
-
-// ---- Interaction tests ----
 
 func liveWidget(t *testing.T, obs rx.Observable[layout.Widget]) layout.Widget {
 	t.Helper()
@@ -166,12 +144,9 @@ func driveFrame(w layout.Widget, ops *op.Ops, r *gioinput.Router, size image.Poi
 	return dims
 }
 
-// TestAccordionArrowSpaceEnter drives Arrow-Up/Down focus traversal
-// and proves Enter and Space both activate the focused header. With
-// PxPerDp=1, an accordion with three sections renders each header as
-// 240×48 px. Headers stack from y=0 with no open bodies, so header i
-// occupies y∈[48i, 48(i+1)]. A pointer click at (96, 24) lands on
-// header 0 and gives it focus — the seed for subsequent arrow traversal.
+// With PxPerDp=1 each of the three headers is 240×48 px, and with no open
+// bodies header i occupies y∈[48i, 48(i+1)]. A click at (96, 24) lands on
+// header 0 and gives it focus, the seed for the arrow traversal.
 func TestAccordionArrowSpaceEnter(t *testing.T) {
 	var calls []int
 	props := accordion.Props{
@@ -193,7 +168,6 @@ func TestAccordionArrowSpaceEnter(t *testing.T) {
 	driveFrame(w, ops, r, frameSize)
 	driveFrame(w, ops, r, frameSize)
 
-	// Click header 0 → OnToggle(0) and focus moves to header 0.
 	hit := f32.Pt(96, 24)
 	r.Queue(
 		pointer.Event{Kind: pointer.Press, Position: hit, Source: pointer.Touch},
@@ -201,7 +175,6 @@ func TestAccordionArrowSpaceEnter(t *testing.T) {
 	)
 	driveFrame(w, ops, r, frameSize)
 
-	// Arrow-Down to header 1, then Enter (Press+Release) → OnToggle(1).
 	r.Queue(key.Event{Name: key.NameDownArrow, State: key.Press})
 	driveFrame(w, ops, r, frameSize)
 	r.Queue(
@@ -210,7 +183,6 @@ func TestAccordionArrowSpaceEnter(t *testing.T) {
 	)
 	driveFrame(w, ops, r, frameSize)
 
-	// Arrow-Down to header 2, then Space (Press+Release) → OnToggle(2).
 	r.Queue(key.Event{Name: key.NameDownArrow, State: key.Press})
 	driveFrame(w, ops, r, frameSize)
 	r.Queue(
@@ -219,7 +191,6 @@ func TestAccordionArrowSpaceEnter(t *testing.T) {
 	)
 	driveFrame(w, ops, r, frameSize)
 
-	// Two Arrow-Ups → focus moves back to header 0; Enter → OnToggle(0).
 	r.Queue(key.Event{Name: key.NameUpArrow, State: key.Press})
 	driveFrame(w, ops, r, frameSize)
 	r.Queue(key.Event{Name: key.NameUpArrow, State: key.Press})
@@ -236,21 +207,14 @@ func TestAccordionArrowSpaceEnter(t *testing.T) {
 	}
 }
 
-// TestAccordionSingleOpenCollapsesPrior verifies the SingleOpen
-// invariant: when activating a closed section while another section
-// is open in the captured snapshot, the accordion first dispatches
-// OnToggle for the open peer, then OnToggle for the activated index.
-//
-// Initial Open={0:true}. With section 0 open the layout is:
+// Initial Open={0:true}, so the layout is:
 //
 //	header 0  y∈[0, 48]
 //	body   0  y∈[48, 144]
 //	header 1  y∈[144, 192]
 //	header 2  y∈[192, 240]
 //
-// A pointer click at (96, 168) lands on header 1 — closed in the
-// snapshot — so the SingleOpen path closes header 0 first (OnToggle(0))
-// then opens header 1 (OnToggle(1)).
+// A click at (96, 168) lands on header 1, closed in the snapshot.
 func TestAccordionSingleOpenCollapsesPrior(t *testing.T) {
 	var calls []int
 	props := accordion.Props{

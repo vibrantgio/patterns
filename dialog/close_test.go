@@ -18,49 +18,30 @@ import (
 	"github.com/vibrantgio/theme/tokens"
 )
 
-// A dismissible dialog's close mark is a drawn cross, not a symbol and not a filled
-// control, so what it has to clear is the floor for a mark that carries
-// meaning without being read as text — tokens.GraphicFloor, in the APCA
-// lightness contrast this system measures in since CC1.2. The text floor is
-// the wrong criterion to reach for here, which is why the one that applies
-// is named rather than left as a bare number. The colours themselves are
-// the platform's, so this is a guard against a future mapping and not a
-// derivation: nothing here walks a ramp to reach it.
+// A dismissible dialog's close mark is a drawn cross, not a symbol and not a
+// filled control, so it clears the floor for a mark that carries meaning
+// without being read as text; the text floor is the wrong criterion. The
+// colours are the platform's, so this is a guard against a future mapping and
+// not a derivation.
 const closeMarkFloor = tokens.GraphicFloor
 
-// closeTargetDp is the pointer target the mark is owed on each axis: the
-// control it is drawn in, which is an ordinary components/button at the
-// density's control height. A control's target is the control, so the square
-// the button draws is the square a pointer lands on — and it is larger than
-// the 14 dp cross drawn inside it, which is what makes a mark that small
-// operable.
+// The mark is drawn in an ordinary components/button at the density's control
+// height, and a control's target is the control.
 var closeTargetDp = int(tokens.Comfortable.ControlHeight)
 
-// markOnly is the fixture both measurements below are taken from: a dismissible dialog
-// with no title and no body, so the only thing drawn inside its surface is
-// the close mark. That is what lets the mark be found in the pixels by
-// looking for what is not the surface fill, with no coordinate written down
-// anywhere and nothing to drift when the header's layout changes.
-// cornerInset clears the dialog's own corner arcs — tokens.Radius.Lg plus a
-// pixel of antialiasing — so the search for the close mark does not find the
-// scrim showing through a rounded corner. The dialog draws no hairline, so
-// there is nothing else at its edge to stop at.
+// The inset keeps the search for the close mark clear of the scrim that shows
+// through the surface's rounded corners.
 var cornerInset = int(tokens.Radius.Lg) + 1
 
+// No title and no body leave the close mark as the only thing drawn inside
+// the surface, so the mark is found in the pixels with no coordinate written
+// down.
 func markOnly() dialog.Props {
 	return dialog.Props{Title: "", Body: nil}
 }
 
-// surfaceAndMark locates, in a captured frame, the dialog surface and the
-// mark drawn inside it, and reports the peak contrast that mark reaches against
-// the surface fill.
-//
-// Both are found by colour rather than by arithmetic. The surface is the
-// bounding box of every pixel holding its own fill token; the mark is
-// whatever inside that box, clear of the rounded corners, departs from it.
-// inset is how far in the mark search starts: far enough to clear the
-// corner arcs, since the dialog carries no hairline to hide them behind and
-// the scrim shows through them.
+// inset is how far in the mark search starts: far enough to clear the corner
+// arcs, where the scrim shows through.
 func surfaceAndMark(img *image.RGBA, fill color.NRGBA, inset int) (surface, mark image.Rectangle, markColor color.NRGBA, contrast float64) {
 	at := func(x, y int) color.NRGBA {
 		p := img.RGBAAt(x, y)
@@ -112,26 +93,20 @@ func absDiffU8(a, b uint8) int {
 	return int(b - a)
 }
 
-// captureDismissible renders the mark-only dismissible dialog in one scheme and returns the
-// frame together with the surface fill it was drawn on.
 func captureDismissible(t *testing.T, c tokens.PlatformColors, bg color.NRGBA) (*image.RGBA, color.NRGBA) {
 	t.Helper()
 	shaper := defaultShaper(t)
 	// The default radius rather than the goldens' sharp one: this is a
-	// measurement and not a stored image, and the live pipeline the pointer
-	// half of these tests drives rounds its corners, so measuring the same
-	// shape keeps the two halves talking about one dialog.
+	// measurement and not a stored image, and the pointer half of these tests
+	// drives the live pipeline, so both halves measure one dialog.
 	w := dialog.Render(shaper, markOnly(), true, c, tokens.Spacing, tokens.Radius,
 		tokens.DefaultTypography.Title2, tokens.Comfortable)
 	return golden.Capture(t, frameSize, scene(w, bg)), c.WindowBackground
 }
 
-// TestCloseMarkContrast measures the close mark against the surface behind
-// it, in both schemes, from the rendered pixels rather than from the tokens
-// the renderer was handed — a mark that clears the floor in theory and is
-// drawn a hairline thinner than it measures is a mark nobody can see.
-//
-// Run it with -v to read the numbers.
+// The test reads the rendered pixels rather than the tokens: a mark that
+// clears the floor in theory but is drawn thinner than it measures is a mark
+// nobody can see. Run it with -v to read the numbers.
 func TestCloseMarkContrast(t *testing.T) {
 	for _, sc := range []struct {
 		name string
@@ -163,15 +138,10 @@ func TestCloseMarkContrast(t *testing.T) {
 			if mark.Dx() != mark.Dy() {
 				t.Errorf("close mark measures %d×%d px, want a square mark", mark.Dx(), mark.Dy())
 			}
-			// It is a mark and not a speck, and this is the assertion that
-			// says so — contrast alone never would, because the mark colour is
-			// the same however little of it gets drawn.
-			//
-			// The floor is the platform's own: a window close control
-			// measures 14 dp on a display where one pixel is one dp, and the
-			// mark a dialog is left by has no business being smaller than the
-			// mark a window is left by. 13 rather than 14 only so a stroke
-			// that antialiases a shade differently is not a failure.
+			// Contrast alone never shows a mark and not a speck, because the mark colour
+			// is the same however little of it gets drawn. A window close control measures
+			// 14 dp where one pixel is one dp; 13 rather than 14 only so a stroke that
+			// antialiases a shade differently is not a failure.
 			const markFloor = 13
 			if mark.Dx() < markFloor {
 				t.Errorf("close mark measures %d px across, want at least %d", mark.Dx(), markFloor)
@@ -180,19 +150,13 @@ func TestCloseMarkContrast(t *testing.T) {
 	}
 }
 
-// TestCloseTargetMeetsTheStandaloneFloor measures the mark's POINTER target
-// the only way a target can honestly be measured: by pressing at points
-// around it and seeing which of them close the dismissible dialog.
-//
-// The run is walked outward from the mark's own centre until a press stops
-// arriving, on each of the four sides, so what comes out is the live target's
-// width and height and not a restatement of the constant that produced them.
-// The walk is bounded well inside the surface: past the surface a press lands
-// on the scrim, which closes a dismissible dialog too, and would report a target running
-// off to the window's edge.
+// Presses walk outward from the mark's own centre until one stops arriving,
+// so the result is the live target and not a restatement of the constant that
+// produced it. The walk stays well inside the surface: past it a press lands
+// on the scrim, which closes a dismissible dialog too.
 func TestCloseTargetMeetsTheStandaloneFloor(t *testing.T) {
-	// Find the mark's centre from the static render, which lays the header
-	// out exactly as the live pipeline does.
+	// The mark's centre comes from the static render, which lays the header out
+	// exactly as the live pipeline does.
 	img, fill := captureDismissible(t, tokens.PlatformLight, color.NRGBA{R: 240, G: 240, B: 240, A: 255})
 	surface, mark, _, _ := surfaceAndMark(img, fill, cornerInset)
 	if mark.Empty() {

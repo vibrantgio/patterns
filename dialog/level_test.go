@@ -16,23 +16,10 @@ import (
 	"github.com/vibrantgio/theme/tokens"
 )
 
-// TestDialogStandsAboveADeferredShadow holds the floating level's order
-// against the one thing that can quietly break it.
-//
-// A bordered toolbar control's drop shadow falls outside the control's own
-// box, so it is drawn in the band's own pass — recorded and handed to
+// A bordered toolbar control's drop shadow is recorded and handed to
 // op.Defer, which runs it after every column of the window has laid out. A
-// dialog painted in place would land UNDER that pass whatever the reading
-// order said, and the shadow would be drawn across the dialog's opaque
-// surface. Ruling of 2026-09-18, the Level entry: the floating level stands
-// above everything in the window, so the dialog defers as the popover, the
-// tooltip and the menu do, and deferred ops run in the order they were
-// deferred.
-//
-// The proof is a pixel the shadow reaches that the dialog's surface covers:
-// with the dialog open it must read exactly what it reads with no toolbar
-// control in the window at all. Both appearances, the platform answering its
-// shadow per appearance.
+// dialog painted in place would land UNDER that pass, and the shadow would be
+// drawn across the dialog's opaque surface.
 func TestDialogStandsAboveADeferredShadow(t *testing.T) {
 	shaper := defaultShaper(t)
 
@@ -55,8 +42,6 @@ func TestDialogStandsAboveADeferredShadow(t *testing.T) {
 			return func(gtx layout.Context) layout.Dimensions {
 				paint.FillShape(gtx.Ops, sc.bg, clip.Rect{Max: gtx.Constraints.Max}.Op())
 				if withControl {
-					// A band with one bordered control in it, which casts
-					// the platform's drop shadow through op.Defer.
 					paint.FillShape(gtx.Ops, colors.SidebarMaterial,
 						clip.Rect{Min: image.Pt(0, ctlY-8), Max: image.Pt(frameW, ctlY+48)}.Op())
 					st := op.Offset(image.Pt(ctlX, ctlY)).Push(gtx.Ops)
@@ -107,15 +92,10 @@ func TestDialogStandsAboveADeferredShadow(t *testing.T) {
 	}
 }
 
-// TestFocusRingInsideADialogIsDrawn holds the other half of the dialog's
-// deferral: the dialog's own paint is deferred, and a focused control inside
-// it defers its ring too, so the ring is a defer recorded while a deferred
-// macro runs. Gio appends those to the same pass and runs them after it, but
-// nothing in this library would notice if it stopped — a focused control
-// would simply lose its ring inside a dialog and keep it everywhere else.
-//
-// The proof: a focused button in the dialog's body draws pixels an unfocused
-// one does not.
+// A focused control inside the dialog defers its ring while the dialog's
+// deferred macro runs. Gio appends such a defer to the same pass and runs it
+// after, but nothing in this library would notice if it stopped: a focused
+// control would lose its ring inside a dialog and keep it everywhere else.
 func TestFocusRingInsideADialogIsDrawn(t *testing.T) {
 	shaper := defaultShaper(t)
 	colors := tokens.PlatformLight

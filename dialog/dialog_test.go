@@ -35,26 +35,19 @@ const (
 
 var (
 	frameSize = image.Pt(frameW, frameH)
-	// Sharp corner radius. Anti-aliased rounded corners vary slightly
-	// between GPU contexts, breaking determinism. It reaches the close
-	// button and whatever else a caller draws from the scale; the dialog's
-	// own surface takes the sheet's measured corner and is not on the scale
-	// at all, so these goldens carry that one rounded shape.
+	// Anti-aliased rounded corners vary slightly between GPU contexts, breaking
+	// determinism. The dialog's own surface takes the sheet's measured corner and
+	// is not on the scale at all, so these goldens carry that one rounded shape.
 	sharpRadius = tokens.RadiusScale{}
 )
 
-// defaultShaper returns the shaper every golden here draws with: the default
-// typography's faces pinned, system fonts off, so the stored images are the
-// same on every machine. A golden test pins its faces with
-// DeterministicShaper; application code takes the fallback Shaper.
+// The default typography's faces are pinned and system fonts are off, so the
+// stored images are the same on every machine.
 func defaultShaper(t *testing.T) *text.Shaper {
 	t.Helper()
 	return tokens.DefaultTypography.DeterministicShaper()
 }
 
-// fillRect is a sharp-edged solid layout.Widget used as a Body or Action stand-in.
-// Text and rounded paths are avoided in goldens because GPU font and AA
-// rasterisation are non-deterministic across platforms.
 func fillRect(c color.NRGBA, heightDp float32) layout.Widget {
 	return func(gtx layout.Context) layout.Dimensions {
 		h := gtx.Dp(unit.Dp(heightDp))
@@ -64,12 +57,9 @@ func fillRect(c color.NRGBA, heightDp float32) layout.Widget {
 	}
 }
 
-// fixedRect is a sharp-edged solid layout.Widget with explicit width and height.
-// Used for footer action stand-ins so their hit rect is predictable.
-// actionRect is a footer action's stand-in: a flat rectangle filling the box
-// the footer lays an action out in, heightDp tall. It states no width of its
-// own, because a footer action does not — the footer owns the platform's
-// measured dialog button width and hands every action that box.
+// It states no width of its own, because a footer action does not: the footer
+// owns the platform's measured dialog button width and hands every action
+// that box.
 func actionRect(c color.NRGBA, heightDp float32) layout.Widget {
 	return func(gtx layout.Context) layout.Dimensions {
 		size := image.Pt(gtx.Constraints.Max.X, gtx.Dp(unit.Dp(heightDp)))
@@ -78,7 +68,6 @@ func actionRect(c color.NRGBA, heightDp float32) layout.Widget {
 	}
 }
 
-// scene renders w into a frame-sized constraint over a flat background.
 func scene(w layout.Widget, bgColor color.NRGBA) layout.Widget {
 	return func(gtx layout.Context) layout.Dimensions {
 		paint.FillShape(gtx.Ops, bgColor, clip.Rect{Max: gtx.Constraints.Max}.Op())
@@ -86,14 +75,8 @@ func scene(w layout.Widget, bgColor color.NRGBA) layout.Widget {
 	}
 }
 
-// The header text the goldens carry. Latin text in Roboto rasterises
-// identically on every machine via DeterministicShaper; ASCII only, so no
-// symbol reaches a stored image.
-//
-// There are two of them, one per purpose, because a fixture's title is half
-// of what makes that purpose legible. "Discard changes?" is a question you
-// must answer; "Preferences" is a place you opened. A fixture must never
-// pair a decision's title with a dismissible dialog's X over a dismissing scrim — that
+// ASCII only, so no symbol reaches a stored image. A fixture must never pair a
+// decision's title with a dismissible dialog's X over a dismissing scrim: that
 // combination is not a valid purpose.
 const (
 	dismissibleTitle = "Preferences"
@@ -103,19 +86,6 @@ const (
 	dialogTitle = decisionTitle
 )
 
-// ---- Golden tests ----
-
-// TestDialogGolden records or diffs the stored goldens, one fixture per
-// purpose:
-//
-//   - light-open / dark-open / light-closed are DISMISSIBLE DIALOGS — a title and an
-//     understated
-//     ghost X, the surface you can leave.
-//   - light-with-actions is the DECISION — the question, the footer that
-//     answers it, and no X anywhere.
-//
-// The cross, scrim, surface, and action rectangles are deterministic clip
-// shapes; the title carries the Title2 role.
 func TestDialogGolden(t *testing.T) {
 	shaper := defaultShaper(t)
 	body := fillRect(color.NRGBA{R: 200, G: 200, B: 200, A: 255}, 40)
@@ -159,9 +129,6 @@ func TestDialogGolden(t *testing.T) {
 	}
 }
 
-// TestDialogOpenAndClosedDiffer confirms that flipping the open flag
-// changes the rendered output. Catches regressions where the open
-// branch silently no-ops.
 func TestDialogOpenAndClosedDiffer(t *testing.T) {
 	shaper := defaultShaper(t)
 	body := fillRect(color.NRGBA{R: 200, G: 200, B: 200, A: 255}, 40)
@@ -177,8 +144,6 @@ func TestDialogOpenAndClosedDiffer(t *testing.T) {
 	}
 }
 
-// densityTheme returns a theme whose density is d, with sharp corners
-// for golden determinism.
 func densityTheme(d tokens.Density) theme.Theme {
 	th := theme.Default()
 	th.Density = rx.Of(d)
@@ -186,12 +151,9 @@ func densityTheme(d tokens.Density) theme.Theme {
 	return th
 }
 
-// TestDialogCompactGolden records or diffs the compact-density golden
-// through the LIVE pipeline. The dialog itself is a surface — its inset
-// and gaps stay on the spacing scale — but its close
-// affordance is a live components/button, which densifies to a 28 dp square
-// through its own theme subscription; that shrinking button is what this
-// golden pins down.
+// The golden runs the LIVE pipeline: the close affordance is a live
+// components/button, which densifies to a 28 dp square through its own theme
+// subscription. The dialog's inset and gaps stay on the spacing scale.
 func TestDialogCompactGolden(t *testing.T) {
 	lightBG := color.NRGBA{R: 240, G: 240, B: 240, A: 255}
 	body := fillRect(color.NRGBA{R: 200, G: 200, B: 200, A: 255}, 40)
@@ -215,10 +177,6 @@ func TestDialogCompactGolden(t *testing.T) {
 	golden.Render(t, "light-compact-open", frameSize, scene(w, lightBG))
 }
 
-// ---- Interaction tests ----
-
-// liveDialog subscribes to the Dialog observable, drains the trampoline
-// scheduler with Wait(), and returns the latest emitted layout.Widget.
 // State referenced by the layout.Widget closure remains valid for the test's
 // lifetime because it is captured by the rx.Defer scope.
 func liveDialog(t *testing.T, props dialog.Props) layout.Widget {
@@ -241,10 +199,8 @@ func liveDialog(t *testing.T, props dialog.Props) layout.Widget {
 	return w
 }
 
-// liveButtonAction subscribes to a titled components/button keyed to a caller-owned
-// clickable and returns its latest emitted layout.Widget. The caller passes &clk in
-// Props.ActionFocusTags so the button joins the dialog's Tab cycle while owning
-// its own focus tag and ring.
+// The caller passes &clk in Props.ActionFocusTags so the button joins the
+// dialog's Tab cycle while owning its own focus tag and ring.
 func liveButtonAction(t *testing.T, title string, clk *widget.Clickable) layout.Widget {
 	t.Helper()
 	obs := button.Button(rx.Of(theme.Default()), button.Props{
@@ -266,9 +222,8 @@ func liveButtonAction(t *testing.T, title string, clk *widget.Clickable) layout.
 	return w
 }
 
-// driveFrame lays out w against ops + router, returns the rendered dims.
-// ops is reset before layout; events queued on the router before the call
-// are delivered during w's layout pass and r.Frame.
+// Events queued on the router before the call are delivered during w's
+// layout pass and r.Frame.
 func driveFrame(w layout.Widget, ops *op.Ops, r *gioinput.Router, size image.Point) layout.Dimensions {
 	ops.Reset()
 	gtx := layout.Context{
@@ -282,8 +237,6 @@ func driveFrame(w layout.Widget, ops *op.Ops, r *gioinput.Router, size image.Poi
 	return dims
 }
 
-// TestEscapeInvokesOnClose verifies that pressing Escape while
-// the dialog holds focus invokes the OnClose callback.
 func TestEscapeInvokesOnClose(t *testing.T) {
 	var closed int
 	w := liveDialog(t, dialog.Props{
@@ -295,9 +248,7 @@ func TestEscapeInvokesOnClose(t *testing.T) {
 	r := new(gioinput.Router)
 	ops := new(op.Ops)
 
-	// Frame 1: register the tags and request initial focus.
 	driveFrame(w, ops, r, frameSize)
-	// Frame 2: focus has been applied; the close button now holds focus.
 	driveFrame(w, ops, r, frameSize)
 
 	r.Queue(key.Event{Name: key.NameEscape, State: key.Press})
@@ -308,11 +259,8 @@ func TestEscapeInvokesOnClose(t *testing.T) {
 	}
 }
 
-// TestCloseButtonActivatesOnClose verifies the close affordance — now a
-// components/button keyed to &st.closeClick — invokes OnClose when activated by
-// keyboard while focused. The button drains its own Clicked() and routes
-// through Props.OnClick; the dialog no longer checks Clicked itself, so this
-// is the only guard against the close button silently doing nothing.
+// The dialog does not check Clicked itself, so this test is the only guard
+// against the close button silently doing nothing.
 func TestCloseButtonActivatesOnClose(t *testing.T) {
 	var closed int
 	w := liveDialog(t, dialog.Props{
@@ -342,12 +290,6 @@ func TestCloseButtonActivatesOnClose(t *testing.T) {
 	}
 }
 
-// TestBackdropClickInvokesOnClose verifies that pressing inside
-// the scrim region but outside the dialog surface invokes OnClose. A press
-// inside the surface must NOT invoke OnClose.
-//
-// This is the DISMISSIBLE DIALOG half of the purpose contract; TestBackdropClickOnDecisionIsInert
-// is the other half.
 func TestBackdropClickInvokesOnClose(t *testing.T) {
 	var closed int
 	w := liveDialog(t, dialog.Props{
@@ -362,7 +304,7 @@ func TestBackdropClickInvokesOnClose(t *testing.T) {
 	driveFrame(w, ops, r, frameSize)
 	driveFrame(w, ops, r, frameSize)
 
-	// (1) Press near the top-left corner — guaranteed scrim, never surface.
+	// A press near the top-left corner is guaranteed scrim, never surface.
 	corner := f32.Pt(4, 4)
 	r.Queue(
 		pointer.Event{Kind: pointer.Press, Position: corner, Buttons: pointer.ButtonPrimary, Source: pointer.Mouse},
@@ -374,8 +316,7 @@ func TestBackdropClickInvokesOnClose(t *testing.T) {
 	}
 	scrimClicks := closed
 
-	// (2) Press at the frame centre — guaranteed inside the surface — must
-	// not invoke OnClose.
+	// A press at the frame centre is guaranteed inside the surface.
 	centre := f32.Pt(frameW/2, frameH/2)
 	r.Queue(
 		pointer.Event{Kind: pointer.Press, Position: centre, Buttons: pointer.ButtonPrimary, Source: pointer.Mouse},
@@ -387,19 +328,12 @@ func TestBackdropClickInvokesOnClose(t *testing.T) {
 	}
 }
 
-// TestTabTrapsFocusWithinDialog verifies that Tab cycles among
-// dialog focus tags and does not advance focus to a background-registered
-// focusable, no matter how many times Tab is pressed.
 func TestTabTrapsFocusWithinDialog(t *testing.T) {
-	// Two components/button footer actions plus the implicit close button → three
-	// dialog tags. The actions own their clickables; those are the action focus
-	// tags, so the dialog cycles among all three without wrapping.
 	body := fillRect(color.NRGBA{R: 200, G: 200, B: 200, A: 255}, 40)
 	var clk1, clk2 widget.Clickable
 	action1 := liveButtonAction(t, "A", &clk1)
 	action2 := liveButtonAction(t, "B", &clk2)
 
-	// A background focusable that the test will assert focus never reaches.
 	backgroundTag := new(int)
 
 	mw := liveDialog(t, dialog.Props{
@@ -410,12 +344,10 @@ func TestTabTrapsFocusWithinDialog(t *testing.T) {
 		OnClose:         func(_ layout.Context) {},
 	})
 
-	// Compose the dialog over a background that also registers a focusable
-	// tag. This is the harder version of the test: it proves Tab cannot
-	// escape the dialog even when the router has another focus target to
+	// The background also registers a focusable tag, so the test proves Tab
+	// cannot escape the dialog even when the router has another focus target to
 	// advance to.
 	composed := func(gtx layout.Context) layout.Dimensions {
-		// Background focusable: a 1×1 region with a FocusFilter.
 		bgClip := clip.Rect{Max: image.Pt(1, 1)}.Push(gtx.Ops)
 		event.Op(gtx.Ops, backgroundTag)
 		// Drain the synthetic focus events so the router retains focus
@@ -433,11 +365,9 @@ func TestTabTrapsFocusWithinDialog(t *testing.T) {
 	ops := new(op.Ops)
 
 	driveFrame(composed, ops, r, frameSize)
-	driveFrame(composed, ops, r, frameSize) // initial focus is applied.
+	driveFrame(composed, ops, r, frameSize)
 
-	// At this point the dialog's close button holds focus. Press Tab N+1
-	// times — far more than the number of focus stops in the dialog — and
-	// assert focus is still NOT on the background tag.
+	// Twelve presses are far more than the number of focus stops in the dialog.
 	for i := 0; i < 12; i++ {
 		r.Queue(key.Event{Name: key.NameTab, State: key.Press})
 		driveFrame(composed, ops, r, frameSize)
@@ -454,10 +384,8 @@ func TestTabTrapsFocusWithinDialog(t *testing.T) {
 	}
 }
 
-// TestShiftTabTrapsFocusWithinDialog mirrors TestTabTrapsFocusWithinDialog
-// for the reverse direction. With Shift+Tab the router would otherwise
-// MoveFocus(FocusBackward), so this is a distinct code path on Gio's
-// side.
+// With Shift+Tab the router would otherwise MoveFocus(FocusBackward), so this
+// is a distinct code path on Gio's side.
 func TestShiftTabTrapsFocusWithinDialog(t *testing.T) {
 	body := fillRect(color.NRGBA{R: 200, G: 200, B: 200, A: 255}, 40)
 	var clk1, clk2 widget.Clickable
@@ -508,12 +436,6 @@ func TestShiftTabTrapsFocusWithinDialog(t *testing.T) {
 	}
 }
 
-// ---- Footer actions own their own focus tags ----
-
-// TestActionOwnsFocusTag confirms that a components/button action joins the
-// Tab cycle via its own caller-owned clickable. After tabbing off the close
-// button, the action's &clickable — not a dialog-interposed tag — holds focus,
-// which is what makes the button draw its own (single) focus ring.
 func TestActionOwnsFocusTag(t *testing.T) {
 	var clk widget.Clickable
 	action := liveButtonAction(t, "OK", &clk)
@@ -527,11 +449,11 @@ func TestActionOwnsFocusTag(t *testing.T) {
 
 	r := new(gioinput.Router)
 	ops := new(op.Ops)
-	driveFrame(w, ops, r, frameSize) // register the tags + request initial focus
-	driveFrame(w, ops, r, frameSize) // initial focus → close button
+	driveFrame(w, ops, r, frameSize)
+	driveFrame(w, ops, r, frameSize)
 
 	r.Queue(key.Event{Name: key.NameTab, State: key.Press})
-	driveFrame(w, ops, r, frameSize) // focus → action's own clickable
+	driveFrame(w, ops, r, frameSize)
 
 	gtx := layout.Context{
 		Metric:      unit.Metric{PxPerDp: 1, PxPerSp: 1},
@@ -544,21 +466,17 @@ func TestActionOwnsFocusTag(t *testing.T) {
 	}
 }
 
-// TestActionFocusRingNotDoubled confirms the dialog draws no focus ring around a
-// focused action — so a components/button action shows only its own ring, never a
-// doubled outer one. Two blank actions reserve space and register a focus tag
-// but paint nothing. If the dialog drew a ring around the focused action it would
-// land at the first action's x when that one is focused and at the second's x
-// otherwise, so the two captures would differ; drawing nothing leaves the
-// surface pixel-identical. Both captures keep the close button unfocused (focus
-// sits on an action in each), so its ring cannot confound the diff.
+// Two blank actions reserve space and register a focus tag but paint nothing.
+// A ring drawn by the dialog would land at the focused action's x, so the two
+// captures would differ. Both captures keep the close button unfocused, so its
+// ring cannot confound the diff.
 func TestActionFocusRingNotDoubled(t *testing.T) {
 	tag0, tag1 := new(int), new(int)
 	blank := func(tag *int) layout.Widget {
 		return func(gtx layout.Context) layout.Dimensions {
 			sz := image.Pt(gtx.Dp(unit.Dp(64)), gtx.Dp(unit.Dp(32)))
 			defer clip.Rect{Max: sz}.Push(gtx.Ops).Pop()
-			event.Op(gtx.Ops, tag) // register as a focus/input target
+			event.Op(gtx.Ops, tag)
 			return layout.Dimensions{Size: sz}
 		}
 	}
@@ -615,8 +533,8 @@ func TestActionFocusRingNotDoubled(t *testing.T) {
 		return gtx.Focused(tag)
 	}
 
-	render(false) // register the tags + request initial focus
-	render(false) // initial focus → close button
+	render(false)
+	render(false)
 
 	r.Queue(key.Event{Name: key.NameTab, State: key.Press})
 	render(false)
@@ -637,10 +555,7 @@ func TestActionFocusRingNotDoubled(t *testing.T) {
 	}
 }
 
-// ---- The two purposes ----
-
-// scrimPress queues a press-and-release near the top-left corner — guaranteed
-// scrim, never surface — and drives one frame.
+// A press near the top-left corner is guaranteed scrim, never surface.
 func scrimPress(w layout.Widget, ops *op.Ops, r *gioinput.Router) {
 	corner := f32.Pt(4, 4)
 	r.Queue(
@@ -650,9 +565,8 @@ func scrimPress(w layout.Widget, ops *op.Ops, r *gioinput.Router) {
 	driveFrame(w, ops, r, frameSize)
 }
 
-// pressReturn queues a Return press-and-release and drives one frame. Both
-// halves go in one frame because a focused widget.Clickable registers its
-// activation on the release that follows a matching press — so a test that
+// Both halves go in one frame because a focused widget.Clickable
+// registers its activation on the release that follows a matching press, so a test that
 // only queued the press would prove nothing about whether the dialog took the
 // key away from the button.
 func pressReturn(w layout.Widget, ops *op.Ops, r *gioinput.Router) {
@@ -663,16 +577,13 @@ func pressReturn(w layout.Widget, ops *op.Ops, r *gioinput.Router) {
 	driveFrame(w, ops, r, frameSize)
 }
 
-// openFrames drives the two frames an opening dialog needs: the first
-// registers the tags and requests initial focus, the second applies it.
+// The first frame registers the tags and requests initial focus; the second
+// applies it.
 func openFrames(w layout.Widget, ops *op.Ops, r *gioinput.Router) {
 	driveFrame(w, ops, r, frameSize)
 	driveFrame(w, ops, r, frameSize)
 }
 
-// TestBackdropClickOnDecisionIsInert is the decision half of the scrim
-// contract: on a decision dialog, dismissal is one of the answers, so a stray
-// click on the backdrop must not give it. Neither OnClose nor Cancel may fire.
 func TestBackdropClickOnDecisionIsInert(t *testing.T) {
 	var closed, cancelled int
 	var clk widget.Clickable
@@ -697,10 +608,6 @@ func TestBackdropClickOnDecisionIsInert(t *testing.T) {
 	}
 }
 
-// TestBackdropClickOnDismissibleCloses is the dismissible dialog half stated in the purpose's own
-// terms, next to its opposite, TestBackdropClickOnDecisionIsInert; the pair
-// reads as one contract so a future change cannot silence half of it
-// unnoticed.
 func TestBackdropClickOnDismissibleCloses(t *testing.T) {
 	var closed int
 	w := liveDialog(t, dialog.Props{
@@ -720,10 +627,6 @@ func TestBackdropClickOnDismissibleCloses(t *testing.T) {
 	}
 }
 
-// TestEscapeWorksOnBothPurposes pins the clause that survives the split:
-// whatever the purpose, Escape leaves. On a dismissible dialog it invokes OnClose; on a
-// decision dialog it invokes Cancel, which is Apple's binding and the reason a
-// decision needs no X.
 func TestEscapeWorksOnBothPurposes(t *testing.T) {
 	t.Run("dismissible dialog", func(t *testing.T) {
 		var closed int
@@ -797,11 +700,6 @@ func TestEscapeWorksOnBothPurposes(t *testing.T) {
 	})
 }
 
-// TestReturnActivatesTheDefaultAction verifies the non-destructive case:
-// Return reaches Confirm, and it reaches it even though a footer button holds
-// focus — the desktop rule is that Return answers the DEFAULT action while
-// Space answers the focused control. The focused button's own OnClick must
-// therefore stay silent.
 func TestReturnActivatesTheDefaultAction(t *testing.T) {
 	var confirmed, cancelled, buttonClicked int
 	var clk widget.Clickable
@@ -844,9 +742,6 @@ func TestReturnActivatesTheDefaultAction(t *testing.T) {
 	}
 }
 
-// TestReturnNeverReachesADestructivePrimary is Apple's rule, tested at the
-// only place it can be broken. "Discard changes?" answering Return with
-// Discard is the exact failure this forbids.
 func TestReturnNeverReachesADestructivePrimary(t *testing.T) {
 	t.Run("Cancel takes the default", func(t *testing.T) {
 		var discarded, cancelled int
@@ -912,9 +807,6 @@ func TestReturnNeverReachesADestructivePrimary(t *testing.T) {
 	})
 }
 
-// TestDismissibleDialogLeavesReturnToTheFocusedControl is the negative of the two tests
-// above: a dismissible dialog claims no default action, so Return still activates whatever
-// holds focus — which on an opening dismissible dialog is its close button.
 func TestDismissibleDialogLeavesReturnToTheFocusedControl(t *testing.T) {
 	var closed int
 	w := liveDialog(t, dialog.Props{
@@ -934,10 +826,6 @@ func TestDismissibleDialogLeavesReturnToTheFocusedControl(t *testing.T) {
 	}
 }
 
-// TestDecisionDrawsNoCloseAffordance checks the derivation in pixels rather
-// than in predicates: the same Props with and without a Decision differ, and
-// the difference is the X — a decision dialog rendered next to a dismissible dialog whose
-// close button is hidden by HideClose is pixel-identical.
 func TestDecisionDrawsNoCloseAffordance(t *testing.T) {
 	shaper := defaultShaper(t)
 	body := fillRect(color.NRGBA{R: 200, G: 200, B: 200, A: 255}, 40)
@@ -962,9 +850,6 @@ func TestDecisionDrawsNoCloseAffordance(t *testing.T) {
 	}
 }
 
-// TestHideCloseStillWorksOnADismissibleDialog is the deprecation window: the field keeps
-// compiling AND keeps its meaning for the purpose it belongs to, so an
-// existing caller is not silently changed underneath.
 func TestHideCloseStillWorksOnADismissibleDialog(t *testing.T) {
 	shaper := defaultShaper(t)
 	body := fillRect(color.NRGBA{R: 200, G: 200, B: 200, A: 255}, 40)
@@ -980,9 +865,6 @@ func TestHideCloseStillWorksOnADismissibleDialog(t *testing.T) {
 	}
 }
 
-// TestDefaultActionDerivation is the rule as a unit: which callback Return
-// reaches, for every shape a Decision can take. There is no field with which
-// to override any row of this table — that absence is the enforcement.
 func TestDefaultActionDerivation(t *testing.T) {
 	confirm := func(layout.Context) {}
 	cancel := func(layout.Context) {}
@@ -1016,8 +898,6 @@ func TestDefaultActionDerivation(t *testing.T) {
 	}
 }
 
-// TestPurposeIsDerivedFromDecision pins the single source of truth: there is no
-// purpose field to fall out of step with the callbacks.
 func TestPurposeIsDerivedFromDecision(t *testing.T) {
 	if got := (dialog.Props{}).Purpose(); got != dialog.PurposeDismissible {
 		t.Errorf("zero Props derive %v, want %v", got, dialog.PurposeDismissible)
@@ -1033,23 +913,10 @@ func TestPurposeIsDerivedFromDecision(t *testing.T) {
 	}
 }
 
-// ---- The dialog stack ----
-
-// TestACoveredDialogIsInertEvenWhileFocused drives the dialog stack through the
-// whole live pipeline. Two dismissible dialogs are open at once in one Arbiter, and the
-// one behind answers neither a key nor a press — even though a control of its
-// own still holds keyboard focus, which is the case where being covered is
-// the only thing that stops it.
-//
-// The front dismissible dialog here is deliberately X-less and action-less, so it declares
-// no focus tags and never asks for focus: that is what leaves focus stranded
-// on the covered dismissible dialog's close button and makes the assertion discriminating.
-// With a focusable front dismissible dialog the router would move focus forward and the
-// covered dismissible dialog could not answer a key whether the stack existed or not.
-//
-// The dialog in front is the one laid out LAST, which is also the one painted
-// last and therefore on top. Push order is layout order, so the stack and the
-// paint agree by construction.
+// The front dialog is X-less and action-less, so it declares no focus tags
+// and never asks for focus: that leaves focus stranded on the covered dialog's
+// close button and makes the assertion discriminating. The front dialog is laid
+// out last, so the stack and the paint agree.
 func TestACoveredDialogIsInertEvenWhileFocused(t *testing.T) {
 	var backClosed, frontClosed int
 	arb := dialog.NewArbiter()
@@ -1078,13 +945,10 @@ func TestACoveredDialogIsInertEvenWhileFocused(t *testing.T) {
 		return front(gtx)
 	}
 
-	// Frame 1: only the first dismissible dialog is in the tree, so it is the front one
-	// and asks for initial focus on its close button.
 	driveFrame(back, ops, r, frameSize)
-	// Frame 2: that focus request lands.
 	driveFrame(back, ops, r, frameSize)
-	// Frame 3: the second dismissible dialog joins and covers it. It declares no focus
-	// tags, so focus stays where it is — on the covered dismissible dialog.
+	// The second dialog declares no focus tags, so focus stays on the covered
+	// dialog.
 	driveFrame(both, ops, r, frameSize)
 	driveFrame(both, ops, r, frameSize)
 
@@ -1094,8 +958,8 @@ func TestACoveredDialogIsInertEvenWhileFocused(t *testing.T) {
 		t.Errorf("Escape reached a covered dialog that still held focus: backClosed = %d, want 0", backClosed)
 	}
 
-	// And the dismissible dialog in front does answer: a corner press is guaranteed
-	// scrim, and a dismissible dialog dismisses on its backdrop.
+	// A corner press is guaranteed scrim, and a dismissible dialog dismisses on
+	// its backdrop.
 	corner := f32.Pt(4, 4)
 	r.Queue(
 		pointer.Event{Kind: pointer.Press, Position: corner, Buttons: pointer.ButtonPrimary, Source: pointer.Mouse},
@@ -1110,10 +974,6 @@ func TestACoveredDialogIsInertEvenWhileFocused(t *testing.T) {
 	}
 }
 
-// TestACoveredDialogIsStillPainted is the other half of "painted but inert":
-// losing the front costs a dialog its input, never its pixels. live gates
-// event.Op registration and key draining and nothing else, which is also why
-// no golden in this package could move when the stack changed mechanism.
 func TestACoveredDialogIsStillPainted(t *testing.T) {
 	arb := dialog.NewArbiter()
 	bg := color.NRGBA{R: 240, G: 240, B: 240, A: 255}

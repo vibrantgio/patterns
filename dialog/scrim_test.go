@@ -14,18 +14,14 @@ import (
 	"github.com/vibrantgio/theme/tokens"
 )
 
-// TestScrimLandsThePlatformsByteOverAPage pins the scrim over mixed content:
-// a page half white, half the platform's accent, with the scrim over the
-// whole of it. Both halves must come back where the platform composites a
-// coverage — on the encoded byte, a·src + (1−a)·dst — and the transition
-// between them has to hold, which is what tells a per-pixel composite from a
-// single fitted coverage.
+// Both halves must come back where the platform composites a coverage, on
+// the encoded byte: a·src + (1−a)·dst. The transition between them tells a
+// per-pixel composite from a single fitted coverage.
 //
-// The bytes are arithmetic on the platform's own numbers rather than a
-// reading of a capture: black at 0x33 keeps 0.8 of what is beneath, so white
-// gives 204 on every channel and #007aff gives 0, 98, 204. Handed to Gio as
-// a coverage the same scrim lands #e7e7e7 over the white half, which is the
-// defect this composites away.
+// The bytes are arithmetic on the platform's own numbers: black at 0x33 keeps
+// 0.8 of what is beneath, so white gives 204 on every channel and #007aff gives
+// 0, 98, 204. Handed to Gio as a coverage the same scrim lands #e7e7e7 over the
+// white half.
 func TestScrimLandsThePlatformsByteOverAPage(t *testing.T) {
 	for _, tc := range []struct {
 		name         string

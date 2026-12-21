@@ -1,15 +1,3 @@
-// Package accordion provides the Patterns Accordion pattern: a vertical
-// stack of collapsible Section groups. Each Section has a Title header
-// row with a chevron rotated per open state, and an optional Body layout.Widget
-// shown beneath the header when the Section is open. When SingleOpen is
-// true, activating a closed Section first dispatches OnToggle for every
-// currently-open Section so the parent's flip-the-bool handler converges
-// on a single-open state without additional bookkeeping.
-//
-// Accordion is a callable Go function consuming a components theme
-// observable, returning a stream of layout.Widget. Source is intentionally
-// short and free of opaque configuration — copy it into your own app and
-// modify as needed.
 package accordion
 
 import (
@@ -37,51 +25,33 @@ import (
 	"github.com/vibrantgio/theme/typeset"
 )
 
-// Section is one entry in the accordion's vertical stack. Body may be
-// nil; a nil Body renders the header row only, even when the Section is
-// open.
+// A nil Body renders the header row only, even when the Section is open.
 type Section struct {
 	Title string
 	Body  layout.Widget
 }
 
-// Props configures an Accordion.
 type Props struct {
 	Sections []Section
 
-	// Open drives which sections are rendered open. A nil Open is treated
-	// as a constant empty map (all sections closed). The map is read by
-	// index; absent keys are equivalent to false.
+	// A nil Open is treated as a constant empty map (all sections closed).
+	// Absent keys are equivalent to false.
 	Open rx.Observable[map[int]bool]
 
-	// OnToggle is invoked when the user activates a header — via pointer
-	// click, Enter, or Space. May be nil. In SingleOpen mode, opening a
-	// closed Section first invokes OnToggle for every currently-open
-	// peer Section before invoking OnToggle for the activated index.
+	// OnToggle may be nil. In SingleOpen mode, opening a closed Section first
+	// invokes OnToggle for every currently-open peer Section before invoking
+	// OnToggle for the activated index.
 	OnToggle func(gtx layout.Context, idx int)
 
-	// SingleOpen enforces the single-open invariant on activation: when
-	// true, opening a closed Section first closes every other open peer
-	// by calling OnToggle on each.
 	SingleOpen bool
 
-	// Shaper is an explicit per-instance override of the text shaper. Leave
-	// it nil in normal use: the accordion then shapes its header titles with
-	// the theme's shaper (Typography.Shaper()), which is built once for the
-	// process and shared by every component reading that typography — the
-	// cache lives behind the Typography value, so it survives the copy this
-	// component's map function makes of it. Set it only when this instance
-	// must shape with a different shaper than the theme provides.
-	//
-	// A shaper is not safe to use from two goroutines; Gio lays every
-	// layout.Widget out on the one goroutine that runs the event loop,
-	// which is what makes sharing it correct. See theme/tokens.Typography.Shaper.
+	// A nil Shaper means the theme's shaper (Typography.Shaper()). Set it only
+	// when this instance must shape with a different shaper than the theme provides.
 	Shaper *text.Shaper
 }
 
-// Layout constants. headerHDp and bodyHDp are deliberately chosen so a
-// three-section accordion with one open body packs to 240 dp tall,
-// matching the canonical golden frame.
+// headerHDp and bodyHDp are chosen so a three-section accordion with one open
+// body packs to 240 dp tall, matching the canonical golden frame.
 const (
 	headerHDp     = 48
 	bodyHDp       = 96
@@ -93,22 +63,15 @@ const (
 type resolvedTokens struct {
 	color   tokens.PlatformColors
 	spacing tokens.SpacingScale
-	style   tokens.TextStyle // the SystemFont role: typeface, weight, size, line height
-	shaper  *text.Shaper     // the theme's shaper; nil in the Render path
+	style   tokens.TextStyle
+	shaper  *text.Shaper // nil in the Render path
 }
 
-// Accordion returns an rx.Observable[layout.Widget] that emits a new one
-// whenever a consumed theme token or the Open observable changes.
-// Pointer clicks, Enter, and Space on a focused header invoke OnToggle.
-// Arrow-Up/Down move focus between section headers (no wrap).
 func Accordion(th rx.Observable[theme.Theme], props Props) rx.Observable[layout.Widget] {
 	open := props.Open
 	if open == nil {
 		open = rx.Of(map[int]bool{})
 	}
-	// Flatten the nested theme observables into a concrete snapshot. The
-	// typography emission supplies both the SystemFont text style and the
-	// theme's cached shaper.
 	resolved := rx.SwitchMap(th, func(t theme.Theme) rx.Observable[resolvedTokens] {
 		return rx.Map(
 			rx.CombineLatest3(t.Platform, t.Spacing, t.Typography),
@@ -140,17 +103,6 @@ func Accordion(th rx.Observable[theme.Theme], props Props) rx.Observable[layout.
 	})
 }
 
-// Render produces a layout.Widget for an accordion with a fixed open
-// map and no event processing. Intended for golden-image testing and
-// static demonstrations; production code should use Accordion, which
-// reads the shaper and the same text style off the theme.
-//
-// title is the SystemFont role's whole text style — typeface, weight,
-// size and line height all reach the shaper, exactly as they do on the
-// live path. Pass tokens.DefaultTypography.SystemFont for the default
-// desktop look. There is no density parameter: an accordion sizes its
-// header from the title and its own layout constants, not from a
-// control height.
 func Render(
 	shaper *text.Shaper,
 	props Props,
@@ -164,19 +116,14 @@ func Render(
 	}
 }
 
-// processInput drains click and arrow-key events for each section
-// header. widget.Clickable's default key filters cover both Enter and
-// Space, so a single Clicked() check captures pointer and keyboard
-// activation paths uniformly.
+// widget.Clickable's default key filters cover both Enter and Space, so a
+// single Clicked() check captures pointer and keyboard activation.
 func processInput(gtx layout.Context, props Props, clicks []widget.Clickable, openMap map[int]bool) {
 	activate := func(i int) {
-		// In SingleOpen mode, opening a currently-closed section closes
-		// every other currently-open section first. Closes are emitted in
-		// ascending index order so the OnToggle call sequence is
-		// deterministic. The captured openMap is a snapshot from the
-		// inputs emission that produced this layout.Widget; the parent's flip-
-		// the-bool handler reaches a single-open state on the next
-		// emission regardless of how many sections were open in the
+		// Closes are emitted in ascending index order so the OnToggle call sequence
+		// is deterministic. The captured openMap is a snapshot from the emission that
+		// produced this layout.Widget; the parent's handler reaches a single-open state
+		// on the next emission regardless of how many sections were open in the
 		// snapshot.
 		if props.SingleOpen && !openMap[i] && props.OnToggle != nil {
 			for j := range props.Sections {
@@ -337,9 +284,6 @@ func drawHeader(
 	})
 }
 
-// drawChevron draws a small filled triangle inside a col-sized column at
-// the current offset. Closed (open=false) points right; open=true points
-// down, giving the same bounding box rotated 90°.
 func drawChevron(gtx layout.Context, open bool, col image.Point, c color.NRGBA) {
 	chev := gtx.Dp(unit.Dp(chevronSizeDp))
 	if chev > col.X {
@@ -354,12 +298,10 @@ func drawChevron(gtx layout.Context, open bool, col image.Point, c color.NRGBA) 
 	var p clip.Path
 	p.Begin(gtx.Ops)
 	if open {
-		// Pointing down: top-left → bottom-centre → top-right.
 		p.MoveTo(f32.Pt(float32(ox), float32(oy)))
 		p.LineTo(f32.Pt(float32(ox+chev/2), float32(oy+chev)))
 		p.LineTo(f32.Pt(float32(ox+chev), float32(oy)))
 	} else {
-		// Pointing right: top-left → middle-right → bottom-left.
 		p.MoveTo(f32.Pt(float32(ox), float32(oy)))
 		p.LineTo(f32.Pt(float32(ox+chev), float32(oy+chev/2)))
 		p.LineTo(f32.Pt(float32(ox), float32(oy+chev)))

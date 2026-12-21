@@ -1,24 +1,3 @@
-// Command gallery shows the Patterns Dialog in action, as a DECISION dialog —
-// the archetype a "Confirm action" question belongs to. Props.Decision is what
-// says so, and everything else follows from it: no close X, an inert backdrop,
-// Escape bound to Cancel, Return to the default action. The footer Cancel/OK
-// actions are components/button instances that own their own focus ring; the dialog
-// sequences them into one Tab cycle (Cancel → OK → Cancel) via
-// Props.ActionFocusTags.
-//
-// Exercise it: press Tab to move the focus ring across the controls; activate
-// the focused one with Space; press Return anywhere to take the default (OK,
-// which is not destructive); press Escape to Cancel; click the dimmed backdrop
-// and watch nothing happen, because a decision is not dismissed by a stray
-// click. Click "Open dialog" to bring it back.
-//
-// The two buttons are drawn in different emphases, which is the other half
-// of the same idea: OK is Filled, the one action the surface is about, and
-// Cancel is Tonal beside it.
-//
-// Run it from the root of the patterns repository:
-//
-//	go run ./dialog/gallery
 package main
 
 import (
@@ -82,24 +61,18 @@ type demo struct {
 }
 
 func run(w *app.Window) error {
-	// The theme's cached Roboto shaper — the same one the dialog
-	// and buttons default to when Props.Shaper is nil.
 	shaper := tokens.DefaultTypography.Shaper()
 	d := &demo{win: w, shaper: shaper}
 
 	// Static theme — emits once synchronously, so .First() returns immediately.
 	th := rx.Of(theme.Default())
 
-	// Open is a current value several consumers may watch, carried by
-	// mvu/stream.Value rather than a bus. The seed is the part that matters
-	// here — a subscriber sees `false` the moment it subscribes, so the
-	// dialog's CombineLatest fires on the first frame instead of waiting for
-	// an emission.
+	// The seed matters: a subscriber sees false the moment it subscribes, so the
+	// dialog's CombineLatest fires on the first frame instead of waiting for an
+	// emission.
 	var openObs rx.Observable[bool]
 	d.openObserver, openObs = stream.Value(false)
 
-	// The trigger is itself a components/button — dogfooding the same component the
-	// dialog's footer actions use.
 	var err error
 	d.openBtn, err = button.Button(th, button.Props{
 		Title:   "Open dialog",
@@ -110,10 +83,6 @@ func run(w *app.Window) error {
 		return err
 	}
 
-	// Dismiss the dialog: bump a visible counter and drive Open false so the
-	// dialog actually hides. Shared by every route out — Escape and Return
-	// (Decision.Cancel and Decision.Confirm) and the footer actions' own
-	// OnClick.
 	closeDialog := func() {
 		d.mu.Lock()
 		d.closes++
@@ -122,9 +91,6 @@ func run(w *app.Window) error {
 		w.Invalidate()
 	}
 
-	// Footer actions are components/buttons keyed to caller-owned clickables. Each
-	// draws its own focus ring; passing &clickable in ActionFocusTags adds it
-	// to the dialog's Tab cycle with no doubled outer ring.
 	cancelBtn, err := button.Button(th, button.Props{
 		Title:     "Cancel",
 		Emphasis:  button.Tonal,
@@ -145,9 +111,6 @@ func run(w *app.Window) error {
 		return err
 	}
 
-	// Live dialog, declared as a decision dialog. Confirm is not destructive,
-	// so it is what Return reaches; mark it Destructive and the default would
-	// move to Cancel without another line changing.
 	dialogObs := dialog.Dialog(th, dialog.Props{
 		Open:            openObs,
 		Title:           "Confirm action",
@@ -171,7 +134,6 @@ func run(w *app.Window) error {
 	})
 	defer sub.Unsubscribe()
 
-	// Open the dialog on launch.
 	d.openObserver.Next(true)
 
 	var ops op.Ops
@@ -187,7 +149,6 @@ func run(w *app.Window) error {
 	}
 }
 
-// body is the dialog's content: a short instructional paragraph.
 func (d *demo) body(gtx layout.Context) layout.Dimensions {
 	fg := vgcolor.Flatten(tokens.PlatformLight.SecondaryLabel, tokens.PlatformLight.WindowBackground)
 	m := op.Record(gtx.Ops)
@@ -207,9 +168,6 @@ func (d *demo) frame(gtx layout.Context) layout.Dimensions {
 	paint.FillShape(gtx.Ops, tokens.PlatformLight.WindowBackground, clip.Rect{Max: gtx.Constraints.Max}.Op())
 	gtx = typeset.WithFill(gtx, tokens.PlatformLight.WindowBackground)
 
-	// Trigger button + dismissal counter, near the top. Visible whenever the
-	// dialog is closed; when open, the scrim is painted over them and absorbs
-	// the clicks — and on this decision dialog it answers none of them.
 	layout.Inset{Top: unit.Dp(28), Left: unit.Dp(28), Right: unit.Dp(28)}.Layout(gtx, func(gtx layout.Context) layout.Dimensions {
 		return layout.Flex{Axis: layout.Vertical}.Layout(gtx,
 			layout.Rigid(func(gtx layout.Context) layout.Dimensions {
@@ -235,7 +193,6 @@ func (d *demo) frame(gtx layout.Context) layout.Dimensions {
 		)
 	})
 
-	// Live dialog on top: paints scrim + surface when open, nothing when closed.
 	d.mu.Lock()
 	mw := d.dialogWidget
 	d.mu.Unlock()

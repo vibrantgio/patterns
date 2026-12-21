@@ -16,8 +16,6 @@ import (
 	"github.com/vibrantgio/theme/tokens"
 )
 
-// footerConstraints lays the footer out over a wide row and returns the
-// constraints each action was handed, in order.
 func footerConstraints(t *testing.T, actions int) []layout.Constraints {
 	t.Helper()
 	got := make([]layout.Constraints, 0, actions)
@@ -42,9 +40,6 @@ func footerConstraints(t *testing.T, actions int) []layout.Constraints {
 	return got
 }
 
-// TestTheFooterLaysEveryActionOutInThePlatformsWidth is the width moving from
-// the callers into the pattern: a caller hands the footer an action and not a
-// width, and every action gets the same measured box.
 func TestTheFooterLaysEveryActionOutInThePlatformsWidth(t *testing.T) {
 	got := footerConstraints(t, 2)
 	if len(got) != 2 {
@@ -62,9 +57,6 @@ func TestTheFooterLaysEveryActionOutInThePlatformsWidth(t *testing.T) {
 	}
 }
 
-// TestAWiderTitleWidensItsOwnButtonAlone is the other half of that rule: the
-// box is what a title that fits takes, and a title that does not fit widens
-// its button by its own measure — the button beside it unmoved.
 func TestAWiderTitleWidensItsOwnButtonAlone(t *testing.T) {
 	shaper := tokens.DefaultTypography.DeterministicShaper()
 	var short, long layout.Dimensions
@@ -98,16 +90,10 @@ func TestAWiderTitleWidensItsOwnButtonAlone(t *testing.T) {
 	}
 }
 
-// TestADialogOpensOnItsBodysFirstFocusable is the Dialog entry's rule: the
-// first field holds the keyboard when a dialog opens, as the platform's
-// sheet shows. The body declares which control that is; the header's close
-// affordance and the footer's answers wait their turn in the Tab cycle.
 func TestADialogOpensOnItsBodysFirstFocusable(t *testing.T) {
 	shaper := tokens.DefaultTypography.DeterministicShaper()
 
-	// A body of two focusables and a footer of two, all live buttons so each
-	// registers the tag it owns. The body's first is what must take the
-	// keyboard.
+	// All four are live buttons so each registers the tag it owns.
 	var first, second, cancel, confirm widget.Clickable
 	bodyFirst := liveButton(t, shaper, "First", &first)
 	bodySecond := liveButton(t, shaper, "Second", &second)
@@ -146,9 +132,6 @@ func TestADialogOpensOnItsBodysFirstFocusable(t *testing.T) {
 	}
 }
 
-// TestADialogWithNothingToFocusInItsBodyOpensOnTheCycle pins the other end:
-// a question and two answers has no field, so the opening focus falls to the
-// first tag in the Tab cycle.
 func TestADialogWithNothingToFocusInItsBodyOpensOnTheCycle(t *testing.T) {
 	shaper := tokens.DefaultTypography.DeterministicShaper()
 	var cancel, confirm widget.Clickable
@@ -164,9 +147,8 @@ func TestADialogWithNothingToFocusInItsBodyOpensOnTheCycle(t *testing.T) {
 	}
 }
 
-// focusedTagAfterOpen opens the dialog, drives the two frames a live focus
-// command needs — one to register the tags, one for the router to act on the
-// command — and reports which of the dialog's tags holds the keyboard.
+// It drives the two frames a live focus command needs: one to register the
+// tags, one for the router to act on the command.
 func focusedTagAfterOpen(t *testing.T, shaper *text.Shaper, props Props) event.Tag {
 	t.Helper()
 	st := newState(props)

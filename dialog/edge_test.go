@@ -9,21 +9,10 @@ import (
 	"github.com/vibrantgio/theme/tokens"
 )
 
-// TestTheDialogHasNoRimAgainstTheWindowBehindIt pins the boundary the
-// platform draws between a sheet and the window it interrupts.
-//
-// MEASURED, save-dialog-{light,dark}.png: the sheet runs x 165-534 and its
-// leading boundary steps in ONE column from the dimmed window to the sheet's
-// own fill — x 164 reads #cccccc light and #191a1b dark, x 165 reads #ffffff
-// and #232a2f — with no stroke column of a third value on any of the four
-// sides, in either appearance. Its top and bottom rows read the same way
-// clear of the corners. So the sheet has no rim, and what tells a dark
-// dialog from the window beneath it is the scrim alone: the window keeps
-// 0.74 of itself under the measured dim while the dialog keeps all of it.
-//
-// The test walks the row through the dialog's vertical middle, clear of both
-// corners, and requires the surface's own fill on its first covered column
-// and the one beside it: a rim would land a third value there.
+// MEASURED, save-dialog-{light,dark}.png, the stored reference's "What the
+// dialog captures measure": the sheet has no rim. The row read runs through the
+// dialog's vertical middle, clear of both corners, and a rim would land a
+// third value on its first covered column.
 func TestTheDialogHasNoRimAgainstTheWindowBehindIt(t *testing.T) {
 	for _, tc := range []struct {
 		name   string
@@ -46,8 +35,6 @@ func TestTheDialogHasNoRimAgainstTheWindowBehindIt(t *testing.T) {
 			}
 			mid := frameH / 2
 			fill := tc.colors.WindowBackground
-			// The first column carrying the dialog's own fill, scanning in
-			// from the frame's leading edge along that row.
 			lead := -1
 			for x := 0; x < frameW; x++ {
 				if at(x, mid) == fill {
@@ -61,7 +48,6 @@ func TestTheDialogHasNoRimAgainstTheWindowBehindIt(t *testing.T) {
 			if got := at(lead+1, mid); got != fill {
 				t.Errorf("the column beside the dialog's leading edge reads %v, want its own fill %v: the dialog has no rim", got, fill)
 			}
-			// The same on the trailing side.
 			trail := -1
 			for x := frameW - 1; x >= 0; x-- {
 				if at(x, mid) == fill {
