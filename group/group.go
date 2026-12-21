@@ -30,7 +30,8 @@
 //
 // The group fills the constraints it is given rather than shrinking to its
 // content — it reports gtx.Constraints.Max as its size — so a Group handed
-// a full-height column takes the whole column. Constrain it yourself.
+// a full-height column takes the whole column. Constrain it yourself, or
+// set Props.Fit to make it as tall as what it holds.
 package group
 
 import (
@@ -89,6 +90,11 @@ type Props struct {
 	// Nil is no scrolled content.
 	Scroll func(gtx layout.Context, pad layout.Inset) layout.Dimensions
 
+	// Fit makes the group as tall as its title and Content need, up to the
+	// constraints' maximum height, and the group reports that height. A
+	// group with Scroll ignores Fit: it fills the constraints.
+	Fit bool
+
 	// Shaper is an explicit per-instance override of the text shaper.
 	// Leave it nil in normal use: the group then shapes its title with the
 	// theme's shaper, which is built once for the process and shared by
@@ -111,8 +117,8 @@ type resolvedTokens struct {
 	color   tokens.PlatformColors
 	spacing tokens.SpacingScale
 	radius  tokens.RadiusScale
-	title   tokens.TextStyle // the Section heading role: typeface, weight, size, line height
-	shaper  *text.Shaper     // the theme's shaper; nil in the Render path
+	title   tokens.TextStyle
+	shaper  *text.Shaper // the theme's shaper; nil in the Render path
 }
 
 // Group returns an rx.Observable[layout.Widget] that emits a new one
@@ -180,11 +186,8 @@ func draw(
 	r := gtx.Dp(unit.Dp(rad.Lg))
 	gap := gtx.Dp(unit.Dp(sp.S3))
 
-	// The hairline parts two regions that share one fill: the surface
-	// inside the group and the same surface outside it. It is the
-	// platform's separator, flattened onto that one fill.
 	plane := surface.Or(props.Surface, colors.ControlBackground)
-	surface.Group(gtx, image.Rectangle{Max: size}, r, vgcolor.Flatten(colors.Separator, plane))
+	hairline := vgcolor.Flatten(colors.Separator, plane)
 
 	ws := make([]layout.Widget, 0, len(props.Content)+1)
 	if props.Title != "" {
@@ -195,6 +198,28 @@ func draw(
 	ws = append(ws, props.Content...)
 
 	pad := unit.Dp(sp.S4)
+	if props.Fit && props.Scroll == nil {
+		// The content is laid out once, into a recording, because a
+		// control that is laid out twice in a frame takes its events twice.
+		// The hairline is painted under the content, so the recording
+		// is added after it.
+		rec := op.Record(gtx.Ops)
+		cgtx := gtx
+		cgtx.Constraints.Min.Y = 0
+		dims := layout.UniformInset(pad).Layout(cgtx, func(gtx layout.Context) layout.Dimensions {
+			if len(ws) == 0 {
+				return layout.Dimensions{}
+			}
+			return stack(gtx, gap, ws...)
+		})
+		content := rec.Stop()
+		size.Y = min(dims.Size.Y, size.Y)
+		surface.Group(gtx, image.Rectangle{Max: size}, r, hairline)
+		content.Add(gtx.Ops)
+		return layout.Dimensions{Size: size}
+	}
+	surface.Group(gtx, image.Rectangle{Max: size}, r, hairline)
+
 	if props.Scroll == nil {
 		layout.UniformInset(pad).Layout(gtx, func(gtx layout.Context) layout.Dimensions {
 			return stack(gtx, gap, ws...)
@@ -202,9 +227,6 @@ func draw(
 		return layout.Dimensions{Size: size}
 	}
 
-	// The scrolled frame starts under what the group holds above it. Its
-	// top padding is the S3 gap under that, or the group's own padding when
-	// nothing stands above it.
 	top, scrollPad := 0, layout.UniformInset(pad)
 	if len(ws) > 0 {
 		in := layout.Inset{Top: pad, Left: pad, Right: pad}

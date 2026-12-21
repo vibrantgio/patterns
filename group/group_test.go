@@ -286,3 +286,27 @@ func TestGroupTitleIsTheSectionHeadingRole(t *testing.T) {
 		t.Errorf("TitleStyle = %+v, want the Section heading role %+v", got, typ.SectionHeading)
 	}
 }
+
+// A group with Fit is as tall as its padding and its content, and it lays
+// its content out once in the frame.
+func TestGroupFitIsAsTallAsItsContent(t *testing.T) {
+	calls := 0
+	row := func(gtx layout.Context) layout.Dimensions {
+		calls++
+		return layout.Dimensions{Size: image.Pt(gtx.Constraints.Max.X, 40)}
+	}
+	w := group.Render(defaultShaper(t), group.Props{Content: []layout.Widget{row}, Fit: true},
+		tokens.PlatformLight, tokens.Spacing, sharpRadius, tokens.DefaultTypography.SectionHeading)
+	gtx := layout.Context{
+		Ops:         new(op.Ops),
+		Metric:      unit.Metric{PxPerDp: 1, PxPerSp: 1},
+		Constraints: layout.Constraints{Max: image.Pt(360, 1000)},
+	}
+	dims := w(gtx)
+	if want := image.Pt(360, 40+2*int(tokens.Spacing.S4)); dims.Size != want {
+		t.Errorf("the group reports %v, want %v", dims.Size, want)
+	}
+	if calls != 1 {
+		t.Errorf("the group laid its content out %d times, want once", calls)
+	}
+}
