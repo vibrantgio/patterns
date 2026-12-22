@@ -41,11 +41,12 @@ type loopRig struct {
 	outside  atomic.Int64
 	updates  atomic.Int64
 	writes   chan shell.Arrangement
+	closed   chan struct{}
 }
 
 func newLoopRig(t *testing.T, m *shell.ArrangementMemory) *loopRig {
 	t.Helper()
-	r := &loopRig{m: m, win: make(chan mvu.Message, 1), writes: make(chan shell.Arrangement, 16)}
+	r := &loopRig{m: m, win: make(chan mvu.Message, 1), writes: make(chan shell.Arrangement, 16), closed: make(chan struct{})}
 	shell.WrapArrangementWrite(m, func(a shell.Arrangement, write func(shell.Arrangement) error) error {
 		if r.updating.Load() != goroutine() {
 			r.outside.Add(1)
@@ -61,7 +62,11 @@ func newLoopRig(t *testing.T, m *shell.ArrangementMemory) *loopRig {
 		switch msg := msg.(type) {
 		case shell.ArrangementMessage:
 			r.updates.Add(1)
-			return n + 1, m.Update(msg)
+			cmd := m.Update(msg)
+			if shell.IsWindowClosed(msg) {
+				close(r.closed)
+			}
+			return n + 1, cmd
 		}
 		return n, mvu.DoNothing()
 	}
@@ -92,19 +97,17 @@ func (r *loopRig) frame(a shell.Arrangement) {
 	f.Layout(gtx, tokens.PlatformLight)
 }
 
-// The order is mvu's Render's: the layers leave the models first, then the
-// window's messages end.
+// The order is mvu's Render's: the window's messages end, the update handles
+// the last one, then the layers leave the models.
 func (r *loopRig) close(t *testing.T) {
 	t.Helper()
-	r.models.Unsubscribe()
 	close(r.win)
-	start := time.Now()
-	if !r.m.Wait() {
-		t.Error("Wait returned false; want the update to take the close")
+	select {
+	case <-r.closed:
+	case <-time.After(5 * time.Second):
+		t.Fatal("the update got no close message after the window's last message")
 	}
-	if waited := time.Since(start); waited > time.Second {
-		t.Errorf("Wait returned after %v; want it to return when the update takes the close", waited)
-	}
+	r.models.Unsubscribe()
 }
 
 func keep(t *testing.T, m *shell.ArrangementMemory, as ...shell.Arrangement) {
@@ -179,9 +182,6 @@ func TestNilArrangementMemoryKeepsNothing(t *testing.T) {
 	var m *shell.ArrangementMemory
 	if got := m.Arrangement(); got != (shell.Arrangement{}) {
 		t.Errorf("a nil memory opens on %+v; want the zero arrangement", got)
-	}
-	if !m.Wait() {
-		t.Error("a nil memory's Wait returned false")
 	}
 	if cmd := m.Update(shell.ArrangementMessage{}); cmd.Observable == nil {
 		t.Error("a nil memory's Update gave no command; want DoNothing")

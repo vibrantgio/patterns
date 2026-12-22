@@ -19,10 +19,10 @@ github.com/vibrantgio/effects v0.5.2 h1:jra3os7huNe2uQVny/RwHKkg9Qd4GR3uj6cMwO8G
 github.com/vibrantgio/effects v0.5.2/go.mod h1:WNIU9Ug15UB2lp+YTSCeMFE/Fq0Ua1a1+keX4RU6YYg=
 github.com/vibrantgio/font v0.4.6 h1:x/xHEEXTGVIC4NQrkqLVeg+mTIgEpw20J7DPkc5dwgg=
 github.com/vibrantgio/font v0.4.6/go.mod h1:yN2a8768lukWgabD2a5pypVD+uvciEYkWkZfYDvJEoA=
-github.com/vibrantgio/mvu v1.1.8-0.20261221015352-2f8b181c7e87 h1:chpi45g89S9b3KoZ7g8ZnhLgj69QFyVYc+dVFQRqSKs=
-github.com/vibrantgio/mvu v1.1.8-0.20261221015352-2f8b181c7e87/go.mod h1:JnRAUuuD8MFkViuHyRlbK8re/XLnTjz/yq7OWERYnvw=
-github.com/vibrantgio/mvu/desktop v1.1.8-0.20261221000515-8c9514b6d709 h1:C+I9kQXNSjkcD70FQlyihM2V5db/xY4c1HHkjxOrwwM=
-github.com/vibrantgio/mvu/desktop v1.1.8-0.20261221000515-8c9514b6d709/go.mod h1:lY8kNJZ6zULJpHeUiNjpOTA098WFQBjG3ZGuCo4COMI=
+github.com/vibrantgio/mvu v1.1.8-0.20261222111236-9c971a0d4ead h1:lPi/GjNf2fNsw8pnaSyqSSWV/FP8itT+qk/mytIAfBI=
+github.com/vibrantgio/mvu v1.1.8-0.20261222111236-9c971a0d4ead/go.mod h1:JnRAUuuD8MFkViuHyRlbK8re/XLnTjz/yq7OWERYnvw=
+github.com/vibrantgio/mvu/desktop v1.1.8-0.20261222111347-38d09b1b90e2 h1:2RP+Qq5HUaPrNVHPKwyn7uRcN1ZwNPpXZgosK8f93WE=
+github.com/vibrantgio/mvu/desktop v1.1.8-0.20261222111347-38d09b1b90e2/go.mod h1:ZscdfOYhrrfXtV5mFHH+hjVpZj4qDmRC30MIu12siHk=
 github.com/vibrantgio/svg v0.1.3 h1:ogxwxxO6FCxTFtJOhhVZc+dMdzeomcpO0Wpk3UKTHWo=
 github.com/vibrantgio/svg v0.1.3/go.mod h1:H867wFCLH1Lfz+uoklXwtvOTAQgg/7DC0KoZm6nRHUA=
 github.com/vibrantgio/theme v1.6.3-0.20261221012807-d64c0cae746a h1:h1OQCtpElkAFxIar2+LnbqGk+TksA55qe2Lq8MjW4jg=

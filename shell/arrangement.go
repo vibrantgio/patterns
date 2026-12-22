@@ -101,8 +101,6 @@ type ArrangementMemory struct {
 	// a new model and the window draw again.
 	armed        bool
 	changedSince bool
-	ended        bool
-	done         chan struct{}
 }
 
 // def is the arrangement of a window with no kept file. The application calls
@@ -126,7 +124,7 @@ func OpenArrangement(path string, delay time.Duration, def Arrangement, limits L
 	if kept, ok := loadArrangement(path); ok {
 		saved = limits.clamped(kept)
 	}
-	m := &ArrangementMemory{saved: saved, path: path, delay: delay, done: make(chan struct{})}
+	m := &ArrangementMemory{saved: saved, path: path, delay: delay}
 	m.write = func(a Arrangement) error { return saveArrangement(m.path, a) }
 	return m
 }
@@ -183,10 +181,6 @@ func (m *ArrangementMemory) Update(msg ArrangementMessage) mvu.Command {
 		m.flush()
 	case windowClosed:
 		m.flush()
-		if !m.ended {
-			m.ended = true
-			close(m.done)
-		}
 	}
 	return mvu.DoNothing()
 }
@@ -209,35 +203,18 @@ func (m *ArrangementMemory) flush() {
 }
 
 // The application merges the result into its loop in place of window, and its
-// update gives the message added after the window's last one to
-// [ArrangementMemory.Update]. A window's
-// stream completes when the window closes.
+// update gives the close message, which is the last one, to
+// [ArrangementMemory.Update]. The close message reaches the update at the
+// window's close and, on macOS, at the platform's Quit. The window's Render
+// ends only after the update has handled it, so an application can end its
+// process when Render ends. An application that does not merge the result, or
+// whose update does not give the message to Update, loses a change made within
+// the delay before the close.
 func (m *ArrangementMemory) Messages(window rx.Observable[mvu.Message]) rx.Observable[mvu.Message] {
 	if m == nil {
 		return window
 	}
 	return window.EndWith(ArrangementMessage{kind: windowClosed})
-}
-
-// It bounds [ArrangementMemory.Wait]: an application whose update does not give
-// the message to Update must still end.
-const closeWait = 2 * time.Second
-
-// False means that Update did not handle the close message within closeWait:
-// the application does not merge Messages or has no case for
-// [ArrangementMessage]. The application calls Wait after the window's Render
-// ends and before it exits, because the process ends with the main goroutine
-// and the update must write the file first.
-func (m *ArrangementMemory) Wait() bool {
-	if m == nil {
-		return true
-	}
-	select {
-	case <-m.done:
-		return true
-	case <-time.After(closeWait):
-		return false
-	}
 }
 
 // It is a frame value: the window's goroutine reads and writes it during
