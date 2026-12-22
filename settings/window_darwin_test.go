@@ -55,6 +55,10 @@ func TestMain(m *testing.M) {
 		go func() { os.Exit(sliderChild(scenario)) }()
 		app.Main()
 	}
+	if want := os.Getenv(placeChildEnv); want != "" {
+		go func() { os.Exit(placeChild(want)) }()
+		app.Main()
+	}
 	if os.Getenv(windowChildEnv) == "" {
 		os.Exit(m.Run())
 	}
